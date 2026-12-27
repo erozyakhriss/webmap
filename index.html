@@ -22,8 +22,8 @@ input,select{font-family:inherit}
 #map{position:absolute;inset:0;background:#0a141e;z-index:1}
 /* --- styles de fond de carte --- */
 #map.style-dark .leaflet-tile-pane{filter:saturate(.12) brightness(.46) contrast(1.22)}
-#map.style-dark .leaflet-image-layer.cayo-img{filter:none}
-.leaflet-image-layer.cayo-img{border-radius:18px;box-shadow:0 0 0 2px rgba(255,255,255,.15),0 18px 50px rgba(0,0,0,.6);pointer-events:none}
+#map.style-dark .leaflet-image-layer.cayo-img,#map.style-dark .leaflet-image-layer.roxwood-img{filter:none}
+.leaflet-image-layer.cayo-img,.leaflet-image-layer.roxwood-img{border-radius:18px;box-shadow:0 0 0 2px rgba(255,255,255,.15),0 18px 50px rgba(0,0,0,.6);pointer-events:none}
 .leaflet-container{font-family:inherit}
 .leaflet-control-attribution{background:rgba(10,12,16,.72)!important;color:#8b93a5!important;font-size:10px;padding:2px 7px}
 .leaflet-control-attribution a{color:#8b93a5!important}
@@ -352,6 +352,7 @@ div.station-marker{background:transparent;border:none}
 <div id="regionSwitch" class="panel">
   <button id="regSA" class="on">San Andreas</button>
   <button id="regCayo">Cayo Perico</button>
+  <button id="regRoxwood">Roxwood</button>
 </div>
 
 <div id="mapControls">
@@ -449,9 +450,9 @@ div.station-marker{background:transparent;border:none}
         <div class="field"><label>Nom de la station</label><input id="aNom" type="text" placeholder="ex : Neywork LTD"></div>
         <div class="grid2" id="aMarqueWrap">
           <div class="field"><label>Marque</label><select id="aMarque"></select></div>
-          <div class="field"><label>Zone</label><select id="aZone"><option>Los Santos</option><option>Blaine County</option><option>Cayo Perico</option></select></div>
+          <div class="field"><label>Zone</label><select id="aZone"><option>Los Santos</option><option>Blaine County</option><option>Cayo Perico</option><option>Roxwood</option></select></div>
         </div>
-        <div class="field" id="aZoneWrapEV" style="display:none"><label>Zone</label><select id="aZoneEV"><option>Los Santos</option><option>Blaine County</option><option>Cayo Perico</option></select></div>
+        <div class="field" id="aZoneWrapEV" style="display:none"><label>Zone</label><select id="aZoneEV"><option>Los Santos</option><option>Blaine County</option><option>Cayo Perico</option><option>Roxwood</option></select></div>
         <div class="grid2">
           <div class="field"><label>Secteur (optionnel)</label><input id="aSecteur" type="text" placeholder="ex : Vinewood"></div>
           <div class="field"><label>Coordonnées (auto)</label><input id="aCoords" type="text" readonly></div>
@@ -467,7 +468,7 @@ div.station-marker{background:transparent;border:none}
         </div>
         <div class="btnrow"><button class="btn primary" id="btnConfirmAdd">Ajouter la station</button><button class="btn" id="btnCancelAdd">Annuler</button></div>
       </div>
-      <p class="hint">Utile si Flashback ajoute une station essence (MLO) absente de la liste, y compris sur Cayo Perico.</p>
+      <p class="hint">Utile si Flashback ajoute une station essence (MLO) absente de la liste, y compris sur Cayo Perico et Roxwood.</p>
     </section>
 
     <section class="adm-sec">
@@ -587,13 +588,17 @@ const ADMIN_API_TOKEN = "";
 const LS_API_TOKEN_KEY = "flashback_essence_api_token";
 // Coordonnées virtuelles de Cayo Perico dans la même carte (zone, sud-est de San Andreas)
 const CAYO_BOUNDS = L.latLngBounds([-6178, 4100], [-4222, 6300]);
+// Roxwood (MLO au nord-ouest, au-delà de Paleto Bay) : rectangle en coordonnées de jeu
+// réelles, calé sur le fond Dynasty (affine établie via les stations LTD de référence).
+// Le fond roxwood.jpg n'est affiché que dans la région Roxwood (il chevauche le nord de SA).
+const ROXWOOD_BOUNDS = L.latLngBounds([5668, -4070], [9390, 1298]);
 
 const MARQUES = ["RON","LTD Gasoline","Xero","Globe Oil","Indépendante","Autre"];
 const MARQUE_COLORS = {
   "RON":"#2478e0", "LTD Gasoline":"#1faa59", "Xero":"#0fb5a3",
   "Globe Oil":"#ef7d1a", "Indépendante":"#8a63d2", "Autre":"#8a93a5"
 };
-const ZONES = ["Los Santos","Blaine County","Cayo Perico"];
+const ZONES = ["Los Santos","Blaine County","Cayo Perico","Roxwood"];
 const LS_KEY = "flashback_essence_stations_v1";
 const LS_SUG_KEY = "flashback_essence_suggestions_v1";
 const LS_PLAYER_KEY = "flashback_essence_player_v1";
@@ -653,7 +658,7 @@ const EMBEDDED = {"version":1,"serveur":"Flashback FA","devise":"$","unite":"/L"
 ============================================================ */
 let DATA = { stations: [], grades: defaultGrades() };          // données courantes (file + overrides)
 let fileStationsJSON = "";            // JSON tel que chargé depuis stations.json
-let region = "sa";                    // "sa" | "cayo"
+let region = "sa";                    // "sa" | "cayo" | "roxwood"
 let adminOn = false;
 let currentPseudo = "";
 try{ currentPseudo = (localStorage.getItem(LS_PLAYER_KEY)||"").trim(); }catch(e){}
@@ -681,6 +686,9 @@ const fmt$ = v => fmt(v) + " $";
 const esc = s => String(s??"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const stationById = id => DATA.stations.find(s => s.id === id);
 const isCayo = s => s.zone === "Cayo Perico";
+const isRoxwood = s => s.zone === "Roxwood";
+const stationRegion = s => isCayo(s) ? "cayo" : isRoxwood(s) ? "roxwood" : "sa";
+const regionGroup = r => r === "cayo" ? cayoGroup : r === "roxwood" ? roxwoodGroup : saGroup;
 const sType = s => s.type === "electrique" ? "electrique" : "essence";
 const isEV = s => sType(s) === "electrique";
 const primaryPrice = s => isEV(s) ? s.prix.kwh : s.prix.essence;
@@ -830,8 +838,11 @@ map.setMaxBounds(worldBounds.pad(0.12));
 const cayoOverlay = L.imageOverlay("cayo-perico.jpg", CAYO_BOUNDS, { className:"cayo-img", interactive:false });
 cayoOverlay.addTo(map);
 
+const roxwoodOverlay = L.imageOverlay("roxwood.jpg", ROXWOOD_BOUNDS, { className:"roxwood-img", interactive:false });
+
 const saGroup = L.layerGroup().addTo(map);
 const cayoGroup = L.layerGroup();
+const roxwoodGroup = L.layerGroup();
 
 /* ---------- icônes & popups ---------- */
 const PUMP_SVG = '<svg viewBox="0 0 24 24"><path fill="#fff" d="M7 21V4.5A2.5 2.5 0 0 1 9.5 2h5A2.5 2.5 0 0 1 17 4.5V21h2a1 1 0 0 1 1 1v1H4v-1a1 1 0 0 1 1-1h2zm2-15v5h6v-5H9zm0 7v3h6v-3H9zm9.6-.9 2.3 2.9c.5.6.7 1.3.7 2v3.5a2.5 2.5 0 0 1-2.5 2.5H18v-2h1.1a.5.5 0 0 0 .5-.5V15l-2-2.5.999-.4zM9 18.5h6V21H9v-2.5z"/></svg>';
@@ -880,6 +891,8 @@ function popupHTML(s){
   }
   const coords = isCayo(s)
     ? `Cayo Perico — X ${Math.round(s.x)} · Y ${Math.round(s.y)} (repère carte)`
+    : isRoxwood(s)
+    ? `Roxwood — X ${Math.round(s.x)} · Y ${Math.round(s.y)}`
     : `X ${Math.round(s.x)} · Y ${Math.round(s.y)}` + (typeof s.z==="number" ? ` · Z ${Math.round(s.z)}` : "");
   return `<div class="pop">
     <span class="p-brand" style="background:${c}">${ev ? "⚡ Borne de recharge" : esc(s.marque)}</span>
@@ -917,7 +930,7 @@ function createMarker(s){
     try{ history.replaceState(null,"",location.pathname); }catch(e){}
   });
   markers[s.id] = m;
-  (isCayo(s) ? cayoGroup : saGroup).addLayer(m);
+  regionGroup(stationRegion(s)).addLayer(m);
   return m;
 }
 function refreshMarker(s){
@@ -929,7 +942,7 @@ function refreshMarker(s){
 function refreshAllIcons(){ DATA.stations.forEach(refreshMarker); }
 function selectStation(id, fly=true){
   const s = stationById(id); if(!s) return;
-  const needRegion = isCayo(s) ? "cayo" : "sa";
+  const needRegion = stationRegion(s);
   if(needRegion !== region) setRegion(needRegion, false);
   const m = markers[id]; if(!m) return;
   if(fly){
@@ -943,7 +956,7 @@ function selectStation(id, fly=true){
    LISTE LATÉRALE
 ============================================================ */
 function visibleStations(){
-  let list = DATA.stations.filter(s => isCayo(s) === (region==="cayo"));
+  let list = DATA.stations.filter(s => stationRegion(s) === region);
   if(typeFilter!=="toutes") list = list.filter(s => sType(s)===typeFilter);
   const q = searchText.trim().toLowerCase();
   if(q) list = list.filter(s => `${s.nom} ${s.marque} ${s.secteur} ${s.zone} ${isEV(s)?"electrique borne recharge":"essence"}`.toLowerCase().includes(q));
@@ -979,6 +992,8 @@ function renderList(){
   if(!list.length){
     box.innerHTML = region==="cayo"
       ? `<div class="empty-msg">🌴 Aucune station ni borne de recharge sur Cayo Perico.<br>Le mode admin (ou une suggestion) permet d'en ajouter si votre serveur en a créé une.</div>`
+      : region==="roxwood"
+      ? `<div class="empty-msg">🌲 Aucune station ni borne de recharge pour le moment sur Roxwood.<br>Le mode admin (ou une suggestion avec placement sur la carte) permet d'ajouter les stations du MLO Roxwood.</div>`
       : `<div class="empty-msg">Aucune station ne correspond à la recherche / aux filtres.</div>`;
   } else {
     box.innerHTML = list.map(s=>`
@@ -1004,7 +1019,7 @@ function renderList(){
   }
   // bandeau moins chère (périmètre = région + type affichés)
   const chEl = $("#cheapest");
-  const inRegion = t => DATA.stations.filter(s=>sType(s)===t && typeof primaryPrice(s)==="number" && isCayo(s)===(region==="cayo"));
+  const inRegion = t => DATA.stations.filter(s=>sType(s)===t && typeof primaryPrice(s)==="number" && stationRegion(s)===region);
   const bestOf = t => { const a=inRegion(t); return a.length ? a.reduce((x,y)=> primaryPrice(y) < primaryPrice(x) ? y : x) : null; };
   const lines = [];
   let firstBest = null;
@@ -1049,12 +1064,19 @@ function setRegion(r, fit=true){
   region = r;
   $("#regSA").classList.toggle("on", r==="sa");
   $("#regCayo").classList.toggle("on", r==="cayo");
+  $("#regRoxwood").classList.toggle("on", r==="roxwood");
+  [saGroup, cayoGroup, roxwoodGroup].forEach(g=>{ if(map.hasLayer(g)) map.removeLayer(g); });
+  if(map.hasLayer(roxwoodOverlay)) map.removeLayer(roxwoodOverlay);
   if(r==="cayo"){
-    map.removeLayer(saGroup); map.addLayer(cayoGroup);
+    map.addLayer(cayoGroup);
     map.setMaxBounds(CAYO_BOUNDS.pad(0.35));
     if(fit) flyFit(CAYO_BOUNDS.pad(0.06));
+  } else if(r==="roxwood"){
+    map.addLayer(roxwoodOverlay); map.addLayer(roxwoodGroup);
+    map.setMaxBounds(ROXWOOD_BOUNDS.pad(0.35));
+    if(fit) flyFit(ROXWOOD_BOUNDS.pad(0.06));
   } else {
-    map.removeLayer(cayoGroup); map.addLayer(saGroup);
+    map.addLayer(saGroup);
     map.setMaxBounds(worldBounds.pad(0.12));
     if(fit) flyFit(LAND_BOUNDS.pad(0.03));
   }
@@ -1062,6 +1084,7 @@ function setRegion(r, fit=true){
 }
 $("#regSA").addEventListener("click", ()=>setRegion("sa"));
 $("#regCayo").addEventListener("click", ()=>setRegion("cayo"));
+$("#regRoxwood").addEventListener("click", ()=>setRegion("roxwood"));
 
 document.querySelectorAll("#typeSwitch button").forEach(b=>{
   b.addEventListener("click", ()=>{
@@ -1456,9 +1479,10 @@ $("#adminList").addEventListener("change", e=>{
   if(f==="nom") updateStation(s.id, {nom:e.target.value.trim()||s.nom});
   else if(f==="marque"){ updateStation(s.id,{marque:e.target.value}); renderChips(); }
   else if(f==="zone"){
-    updateStation(s.id,{zone:e.target.value});
     const m = markers[s.id];
-    if(m){ (isCayo(s)?saGroup:cayoGroup).removeLayer(m); (isCayo(s)?cayoGroup:saGroup).addLayer(m); }
+    if(m){ saGroup.removeLayer(m); cayoGroup.removeLayer(m); roxwoodGroup.removeLayer(m); }
+    updateStation(s.id,{zone:e.target.value});
+    if(m) regionGroup(stationRegion(s)).addLayer(m);
     renderList();
   }
   else if(["essence","diesel","gpl"].includes(f)){
@@ -1504,7 +1528,7 @@ function deleteStation(id){
   const s = stationById(id); if(!s) return;
   if(!confirm(`Supprimer la station « ${s.nom} » de la carte ?`)) return;
   const m = markers[id];
-  if(m){ (isCayo(s)?cayoGroup:saGroup).removeLayer(m); delete markers[id]; }
+  if(m){ regionGroup(stationRegion(s)).removeLayer(m); delete markers[id]; }
   DATA.stations = DATA.stations.filter(x=>x.id!==id);
   saveLocal(); renderList(); renderAdmin(false); renderChips();
   toast(`Station « ${s.nom} » supprimée (pensez à exporter).`);
@@ -1556,7 +1580,7 @@ map.on("click", e=>{
     $("#aCoords").value = `X ${pendingAdd.x} · Y ${pendingAdd.y}`;
     $("#addForm").style.display = "block";
     fillMarqueSelect($("#aMarque"), "RON");
-    $("#aZone").value = region==="cayo" ? "Cayo Perico" : "Los Santos";
+    $("#aZone").value = region==="cayo" ? "Cayo Perico" : region==="roxwood" ? "Roxwood" : "Los Santos";
     $("#aZoneEV").value = $("#aZone").value;
     setPlacing(false);
     $("#addSection").scrollIntoView({behavior:"smooth"});
@@ -1566,8 +1590,7 @@ map.on("click", e=>{
 function startMove(id){
   const s = stationById(id); if(!s) return;
   map.closePopup();
-  if(isCayo(s) && region!=="cayo") setRegion("cayo");
-  if(!isCayo(s) && region!=="sa") setRegion("sa");
+  if(stationRegion(s) !== region) setRegion(stationRegion(s));
   pendingAdd = null; pendingMoveId = id;
   setPlacing(true, `📍 Cliquez sur la carte pour déplacer « ${s.nom} »… (Échap pour annuler)`);
   if(window.innerWidth<=840 && adminOn) setAdmin(true); // en accès limité, pas de tiroir admin global
@@ -1638,7 +1661,7 @@ $("#importFile").addEventListener("change", e=>{
       if(!confirm(`Importer ${arr.length} station(s) ? Les prix actuels (non exportés) seront remplacés.`)) return;
       if(parsed && !Array.isArray(parsed) && Array.isArray(parsed.grades)) DATA.grades = normalizeGrades(parsed.grades);
       // retirer les marqueurs existants
-      Object.values(markers).forEach(m=>{ saGroup.removeLayer(m); cayoGroup.removeLayer(m); });
+      Object.values(markers).forEach(m=>{ saGroup.removeLayer(m); cayoGroup.removeLayer(m); roxwoodGroup.removeLayer(m); });
       for(const k in markers) delete markers[k];
       DATA.stations = arr;
       DATA.stations.forEach(createMarker);
@@ -1668,17 +1691,21 @@ function loadSuggestions(){
   }catch(e){ suggestions = []; }
 }
 function saveSuggestions(){ try{ localStorage.setItem(LS_SUG_KEY, JSON.stringify(suggestions)); }catch(e){} }
-function regionOfXY(x,y){ return (x>=4100 && x<=6300 && y>=-6178 && y<=-4222) ? "cayo" : "sa"; }
-function zoneOfXY(x,y,reg){ if(reg==="cayo") return "Cayo Perico"; return y>=1500 ? "Blaine County" : "Los Santos"; }
+function regionOfXY(x,y){
+  if(x>=4100 && x<=6300 && y>=-6178 && y<=-4222) return "cayo";
+  if(x>=-4070 && x<=1298 && y>=5668 && y<=9390 && (region==="roxwood" || x<-3450 || y>6950)) return "roxwood";
+  return "sa";
+}
+function zoneOfXY(x,y,reg){ if(reg==="cayo") return "Cayo Perico"; if(reg==="roxwood") return "Roxwood"; return y>=1500 ? "Blaine County" : "Los Santos"; }
 function proposeSecteur(x,y,reg){
   let best=null, bd=Infinity;
   for(const s of DATA.stations){
-    if(isCayo(s) !== (reg==="cayo")) continue;
+    if(stationRegion(s) !== reg) continue;
     const d = (s.x-x)*(s.x-x) + (s.y-y)*(s.y-y);
     if(d<bd){ bd=d; best=s; }
   }
   if(best && Math.sqrt(bd) <= 2000) return "Près de " + best.secteur;
-  return reg==="cayo" ? "Cayo Perico" : zoneOfXY(x,y,reg);
+  return reg==="cayo" ? "Cayo Perico" : reg==="roxwood" ? "Roxwood" : zoneOfXY(x,y,reg);
 }
 function proposeNom(typeVal){
   const sec = ($("#sugSecteur").value||"").trim().replace(/^Près de /,"");
@@ -1687,7 +1714,7 @@ function proposeNom(typeVal){
 }
 function setSuggestPlacement(x,y,reg){
   suggestData = { x:Math.round(x*100)/100, y:Math.round(y*100)/100, region:reg };
-  $("#sugCoordsTxt").textContent = `📍 X ${suggestData.x} · Y ${suggestData.y} — ${reg==="cayo" ? "Cayo Perico" : "San Andreas"}`;
+  $("#sugCoordsTxt").textContent = `📍 X ${suggestData.x} · Y ${suggestData.y} — ${reg==="cayo" ? "Cayo Perico" : reg==="roxwood" ? "Roxwood" : "San Andreas"}`;
   $("#sugX").value = suggestData.x; $("#sugY").value = suggestData.y;
   if($("#sugSecteur").dataset.auto==="1" || !$("#sugSecteur").value.trim()){
     $("#sugSecteur").value = proposeSecteur(suggestData.x, suggestData.y, reg);
@@ -2036,7 +2063,7 @@ $("#optPriceColor").addEventListener("change", e=>{
   const hashId = decodeURIComponent((location.hash.match(/station=([^&]+)/)||[])[1] || "");
   const target = hashId && stationById(hashId);
   if(target){
-    setRegion(isCayo(target)?"cayo":"sa", false);
+    setRegion(stationRegion(target), false);
     map.setView(toLL(target), 5);
     setTimeout(()=>selectStation(target.id,false), 350);
   } else {
@@ -2046,11 +2073,6 @@ $("#optPriceColor").addEventListener("change", e=>{
   const d = new Date();
   $("#footUpdated").textContent = "prix : stations.json du serveur";
   if(hasLocalChanges()) $("#footUpdated").textContent = "⚠ modifications locales non exportées";
-})();
-</script>
-</body>
-</html>
-portées";
 })();
 </script>
 </body>
