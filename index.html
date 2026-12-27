@@ -1,0 +1,2057 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flashback FA — Stations essence · Webmap GTA V</title>
+<link rel="stylesheet" href="assets/leaflet.css">
+<style>
+:root{
+  --bg:#0b0e13; --panel:rgba(16,19,25,.94); --panel2:rgba(24,28,36,.92);
+  --border:#2b303c; --border2:#3a4152;
+  --ink:#f2f4f8; --dim:#a7aebc; --faint:#6f7889;
+  --accent:#7e5bd6; --accent2:#c3aaef;
+  --green:#2fd67a; --red:#ff5d5d;
+  --shadow:0 10px 34px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;}
+button{font-family:inherit;cursor:pointer}
+input,select{font-family:inherit}
+#map{position:absolute;inset:0;background:#0a141e;z-index:1}
+/* --- styles de fond de carte --- */
+#map.style-dark .leaflet-tile-pane{filter:saturate(.12) brightness(.46) contrast(1.22)}
+#map.style-dark .leaflet-image-layer.cayo-img{filter:none}
+.leaflet-image-layer.cayo-img{border-radius:18px;box-shadow:0 0 0 2px rgba(255,255,255,.15),0 18px 50px rgba(0,0,0,.6);pointer-events:none}
+.leaflet-container{font-family:inherit}
+.leaflet-control-attribution{background:rgba(10,12,16,.72)!important;color:#8b93a5!important;font-size:10px;padding:2px 7px}
+.leaflet-control-attribution a{color:#8b93a5!important}
+/* popup sombre */
+.leaflet-popup-content-wrapper{background:#141820;color:var(--ink);border-radius:14px;border:1px solid var(--border2);box-shadow:var(--shadow)}
+.leaflet-popup-tip{background:#141820;border:1px solid var(--border2)}
+.leaflet-popup-content{margin:0;line-height:1.45;min-width:230px}
+.leaflet-popup-close-button{color:#cfd5e1!important;z-index:5;font-size:16px!important}
+/* tooltip station */
+.station-tip{background:#101319!important;border:1px solid var(--border2)!important;color:var(--ink)!important;
+  border-radius:10px!important;box-shadow:var(--shadow)!important;padding:7px 10px!important;font-size:12.5px}
+.station-tip:before{display:none}
+.station-tip b{font-size:13px}
+.station-tip .tp{color:var(--accent2);font-weight:800}
+/* ---------- pins ---------- */
+.pin{position:relative;width:38px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.pin-icon{width:32px;height:32px;border-radius:10px;background:var(--c,#888);border:2px solid rgba(255,255,255,.9);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.55);transition:transform .15s}
+.pin-icon svg{width:18px;height:18px}
+.pin-price{margin-top:3px;background:rgba(10,12,16,.92);border:1px solid var(--border2);color:var(--accent2);
+  font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:99px;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.5)}
+.pin:after{content:"";position:absolute;top:34px;left:50%;transform:translateX(-50%);
+  border:5px solid transparent;border-top-color:rgba(255,255,255,.9)}
+div.station-marker{background:transparent;border:none}
+.station-marker .pin-icon{cursor:pointer}
+.station-marker:hover .pin-icon,.station-marker.pin-hot .pin-icon{transform:scale(1.18)}
+.station-marker.pin-selected .pin-icon{box-shadow:0 0 0 3px var(--accent),0 6px 14px rgba(0,0,0,.6)}
+#map.no-pin-prices .pin-price{display:none}
+/* ---------- panneaux ---------- */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);backdrop-filter:blur(6px)}
+/* panneau gauche */
+#leftPanel{position:absolute;top:14px;left:14px;width:348px;max-height:calc(100vh - 28px);z-index:1000;
+  display:flex;flex-direction:column;overflow:hidden}
+#leftPanel.collapsed{transform:translateX(calc(-100% - 20px))}
+#leftPanel{transition:transform .3s ease}
+.panel-head{padding:14px 16px 10px;border-bottom:1px solid var(--border)}
+.brandline{display:flex;align-items:center;gap:10px}
+.logo-badge{width:38px;height:38px;border-radius:11px;background:linear-gradient(145deg,#a37ee6,#6d45c4);
+  display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 4px 12px rgba(126,91,214,.45)}
+.logo-badge svg{width:22px;height:22px}
+.panel-head h1{font-size:15px;line-height:1.15;letter-spacing:.1px;white-space:nowrap}
+.panel-head h1 span{background:linear-gradient(90deg,#d3c2f5,#9a76e0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.panel-head p{font-size:12px;color:var(--dim);margin-top:3px}
+.searchrow{display:flex;gap:8px;margin-top:12px}
+.searchbox{flex:1;display:flex;align-items:center;gap:8px;background:#0a0c10;border:1px solid var(--border2);
+  border-radius:10px;padding:0 11px}
+.searchbox svg{width:15px;height:15px;flex:none;opacity:.6}
+.searchbox input{flex:1;background:none;border:none;outline:none;color:var(--ink);height:38px;font-size:13.5px;min-width:0}
+.searchbox input::placeholder{color:var(--faint)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:99px;border:1px solid var(--border2);
+  background:#0d1015;color:var(--dim);transition:.15s}
+.chip:hover{color:var(--ink);border-color:var(--faint)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.tools-row{display:flex;gap:8px;margin-top:10px;align-items:center}
+.tools-row select{flex:1;background:#0a0c10;color:var(--ink);border:1px solid var(--border2);border-radius:9px;
+  height:32px;font-size:12.5px;padding:0 8px;outline:none}
+.switch{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim);cursor:pointer;user-select:none;white-space:nowrap}
+.switch input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+#cheapest{margin:10px 14px 0;padding:9px 12px;border-radius:11px;background:linear-gradient(90deg,rgba(47,214,122,.16),rgba(47,214,122,.05));
+  border:1px solid rgba(47,214,122,.4);font-size:12.5px;cursor:pointer;display:flex;gap:8px;align-items:center}
+#cheapest:hover{border-color:var(--green)}
+#cheapest b{color:var(--green)}
+#cheapest .cp{margin-left:auto;font-weight:800;color:var(--green);white-space:nowrap}
+/* liste */
+.list-head{display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:10px 16px 7px;
+  font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);border-bottom:1px solid var(--border)}
+.list-head .r{text-align:right;min-width:74px}
+#stationList{overflow-y:auto;padding:6px 8px 10px;flex:1;scrollbar-width:thin;scrollbar-color:#39404f transparent}
+#stationList::-webkit-scrollbar{width:8px}
+#stationList::-webkit-scrollbar-thumb{background:#39404f;border-radius:8px}
+.st-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 10px;border-radius:11px;cursor:pointer;border:1px solid transparent}
+.st-row:hover,.st-row.hot{background:#1b2029;border-color:var(--border)}
+.st-row .nm{font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-row .nm .x{color:var(--faint);font-weight:600;font-size:11px;margin-left:5px}
+.st-row .sub{font-size:12px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.st-row .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.st-row .pr{text-align:right;font-weight:800;font-size:14.5px;white-space:nowrap}
+.st-row .pr small{color:var(--dim);font-weight:600;font-size:11px}
+.st-row .badge-min{grid-column:1/-1;font-size:11px;color:var(--green);font-weight:700}
+.st-row .badge-min:before{content:"● ";font-size:9px}
+.empty-msg{padding:26px 18px;text-align:center;color:var(--dim);font-size:13px;line-height:1.6}
+.panel-foot{padding:10px 16px;border-top:1px solid var(--border);font-size:11.5px;color:var(--faint);
+  display:flex;justify-content:space-between;gap:8px}
+.panel-foot b{color:var(--dim)}
+/* bouton menu mobile */
+#btnMenu{position:absolute;top:14px;left:14px;z-index:1001;width:42px;height:42px;border-radius:12px;display:none;
+  align-items:center;justify-content:center;font-size:19px;color:var(--ink)}
+/* sélecteur de région */
+#regionSwitch{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;padding:4px;gap:4px}
+#regionSwitch button{background:transparent;border:none;color:var(--dim);font-weight:800;font-size:13px;
+  padding:8px 16px;border-radius:11px;transition:.15s}
+#regionSwitch button.on{background:var(--accent);color:#fff}
+#regionSwitch button:not(.on):hover{color:var(--ink)}
+/* contrôles carte droite */
+#mapControls{position:absolute;top:14px;right:14px;z-index:1000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.style-switch{display:flex;padding:4px;gap:4px}
+.style-switch button{background:transparent;border:none;color:var(--dim);font-weight:700;font-size:12px;padding:7px 11px;border-radius:9px}
+.style-switch button.on{background:#2b303c;color:var(--ink)}
+.zoom-btns{display:flex;flex-direction:column;border-radius:12px;overflow:hidden}
+.zoom-btns button{width:40px;height:40px;background:var(--panel);border:1px solid var(--border);color:var(--ink);font-size:20px;font-weight:800}
+.zoom-btns button:first-child{border-radius:12px 12px 0 0;border-bottom:none}
+.zoom-btns button:last-child{border-radius:0 0 12px 12px}
+.zoom-btns button:hover{background:#222833}
+/* boutons bas-droite (suggestion + admin) */
+#cornerBtns{position:absolute;right:14px;bottom:44px;z-index:1150;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#btnSuggest{padding:11px 16px;border-radius:13px;background:rgba(16,19,25,.94);border:1px solid var(--accent);
+  color:var(--accent2);font-weight:800;font-size:13px;box-shadow:var(--shadow);display:flex;gap:8px;align-items:center;justify-content:center}
+#btnSuggest:hover{background:rgba(126,91,214,.16)}
+#btnSuggest.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#btnAdmin{padding:11px 16px;border-radius:13px;
+  background:rgba(16,19,25,.94);border:1px solid var(--accent);color:var(--accent2);font-weight:800;font-size:13px;
+  box-shadow:var(--shadow);display:flex;gap:8px;align-items:center;justify-content:center}
+#btnAdmin:hover{background:rgba(126,91,214,.16)}
+#btnAdmin.on{background:var(--accent);color:#fff}
+#btnAdmin .dirty-dot{width:9px;height:9px;border-radius:50%;background:var(--red);display:none}
+#btnAdmin.dirty .dirty-dot{display:block}
+/* coordonnées curseur */
+#coordsHud{position:absolute;left:376px;bottom:16px;z-index:1000;font-size:11.5px;color:var(--dim);
+  padding:6px 10px;border-radius:9px;font-variant-numeric:tabular-nums;pointer-events:none}
+/* légende prix */
+#priceLegend{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;z-index:1000;
+  padding:9px 14px;display:none;align-items:center;gap:10px;font-size:11.5px;color:var(--dim)}
+#priceLegend.show{display:flex}
+#priceLegend .grad{width:170px;height:10px;border-radius:6px;background:linear-gradient(90deg,#2fd67a,#ffd23f,#ff5d5d)}
+#priceLegend b{color:var(--ink)}
+/* bannière placement */
+#placeBanner{position:absolute;top:66px;left:50%;transform:translateX(-50%);z-index:1002;display:none;
+  padding:11px 18px;border-radius:12px;background:rgba(126,91,214,.97);color:#fff;font-weight:800;font-size:13.5px;
+  box-shadow:var(--shadow);cursor:pointer}
+#placeBanner.show{display:block}
+#map.placing{cursor:crosshair!important}
+#map.placing .leaflet-container{cursor:crosshair!important}
+/* ---------- panneau admin ---------- */
+#adminDrawer,#suggestDrawer,#stationDrawer{position:fixed;top:0;right:0;height:100%;width:430px;max-width:94vw;z-index:1100;
+  background:var(--panel);border-left:1px solid var(--border2);box-shadow:-18px 0 44px rgba(0,0,0,.5);
+  transform:translateX(105%);transition:transform .3s ease,visibility 0s linear .3s;display:flex;flex-direction:column;visibility:hidden}
+#adminDrawer.open,#suggestDrawer.open,#stationDrawer.open{transform:none;visibility:visible;transition:transform .3s ease}
+#suggestDrawer{z-index:1090}
+#stationDrawer{z-index:1095}
+/* sélecteur de type (essence / électrique) */
+.type-switch{display:flex;padding:3px;gap:3px;margin-top:10px;background:#0a0c10;border:1px solid var(--border);border-radius:11px}
+.type-switch button{flex:1;background:transparent;border:none;color:var(--dim);font-weight:800;font-size:12px;padding:7px 4px;border-radius:8px}
+.type-switch button.on{background:#2b303c;color:var(--ink)}
+.type-switch button.on.ev-on{background:#3f6212;color:#e7ffb0}
+/* cartes suggestions */
+.sug-card{border:1px solid var(--border);border-radius:12px;padding:11px 12px;margin-bottom:9px;background:#11141a;font-size:13px}
+.sug-card .tops{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:5px}
+.sug-badge{font-size:10.5px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;padding:3px 8px;border-radius:99px;color:#fff}
+.sug-card .meta{font-size:11.5px;color:var(--faint)}
+.sug-card .det{color:var(--dim);line-height:1.55;font-size:12.5px}
+.sug-card .det b{color:var(--ink)}
+.sug-card .det .newp{color:var(--accent2);font-weight:800}
+.sug-card .acts{display:flex;gap:7px;margin-top:9px}
+.sug-card .acts button{flex:1;padding:7px 4px;border-radius:9px;font-size:12px;font-weight:800}
+.mode-toggle{display:flex;gap:8px;margin-bottom:12px}
+.mode-toggle button{flex:1;padding:10px 6px;border-radius:11px;border:1px solid var(--border2);background:#0d1015;color:var(--dim);font-weight:800;font-size:12.5px}
+.mode-toggle button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pin-icon.ev{background:#65a30d!important}
+.adm-head{padding:16px 18px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:10px}
+.adm-head h2{font-size:17px}
+.adm-head h2 span{color:var(--accent2)}
+.adm-head p{font-size:12px;color:var(--dim);margin-top:3px;line-height:1.5}
+#btnCloseAdmin{margin-left:auto;background:#222833;border:1px solid var(--border2);color:var(--ink);
+  width:34px;height:34px;border-radius:10px;font-size:16px;flex:none}
+.adm-body{overflow-y:auto;padding:14px 16px 22px;flex:1;scrollbar-width:thin}
+.adm-sec{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:13px 14px;margin-bottom:13px}
+.adm-sec h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent2);margin-bottom:10px}
+.adm-sec .hint{font-size:12px;color:var(--dim);line-height:1.55;margin-top:8px}
+.adm-sec .hint b{color:var(--ink)}
+.field{margin-bottom:9px}
+.field label{display:block;font-size:11.5px;color:var(--dim);margin-bottom:4px;font-weight:700}
+.field input,.field select,.field textarea{width:100%;background:#0a0c10;border:1px solid var(--border2);border-radius:9px;
+  color:var(--ink);height:36px;padding:0 10px;font-size:13.5px;outline:none}
+.field textarea{height:auto;padding:8px 10px;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 14px;border-radius:11px;
+  border:1px solid var(--border2);background:#222833;color:var(--ink);font-weight:800;font-size:13px}
+.btn:hover{border-color:var(--faint)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#6a48bb}
+.btn.danger{background:rgba(255,93,93,.12);border-color:rgba(255,93,93,.5);color:#ff9a9a}
+.btn.full{width:100%}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow .btn{flex:1}
+#saveStatus{font-size:12px;padding:9px 12px;border-radius:10px;margin-bottom:12px;line-height:1.5;display:none}
+#saveStatus.show{display:block}
+#saveStatus.ok{background:rgba(47,214,122,.1);border:1px solid rgba(47,214,122,.4);color:#9fe8c0}
+#saveStatus.dirty{background:rgba(126,91,214,.15);border:1px solid rgba(160,130,220,.5);color:#d6c6f7}
+/* lignes admin stations */
+.adm-station{border:1px solid var(--border);border-radius:12px;padding:11px 12px;margin-bottom:9px;background:#11141a}
+.adm-station .r1{display:flex;gap:8px;align-items:center}
+.adm-station .nm{flex:1;background:#0a0c10;border:1px solid var(--border2);border-radius:8px;color:var(--ink);
+  height:32px;padding:0 9px;font-size:13px;font-weight:700;outline:none;min-width:0}
+.adm-station .cd{font-size:10.5px;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+.adm-station .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.adm-station select{background:#0a0c10;border:1px solid var(--border2);border-radius:8px;color:var(--ink);height:31px;
+  font-size:12px;padding:0 7px;outline:none;width:100%}
+.adm-station .prices{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
+.adm-station .prices label{font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:3px}
+.adm-station .prices input{width:100%;background:#0a0c10;border:1px solid var(--border2);border-radius:8px;color:var(--accent2);
+  height:32px;padding:0 8px;font-size:13px;font-weight:800;outline:none}
+.adm-station .prices input::placeholder{color:#4b5263;font-weight:400}
+/* champs de prix hors lignes admin (tiroir « Ma station ») */
+.prices{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
+.prices label{font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:3px}
+.prices input{width:100%;background:#0a0c10;border:1px solid var(--border2);border-radius:8px;color:var(--accent2);height:32px;padding:0 8px;font-size:13px;font-weight:800;outline:none}
+.prices input::placeholder{color:#4b5263;font-weight:400}
+.prices input:focus{border-color:var(--accent)}
+.adm-station .r3{display:flex;gap:8px;margin-top:9px}
+.adm-station .r3 button{flex:1;padding:7px;border-radius:9px;font-size:12px;font-weight:700}
+.adm-search{margin-bottom:10px}
+/* popup contenu */
+.pop{padding:13px 15px 13px;min-width:238px}
+.pop .p-brand{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.05em;padding:3px 9px;border-radius:99px;color:#fff}
+.pop h3{font-size:17px;margin:8px 0 2px}
+.pop .p-sec{font-size:12.5px;color:var(--dim)}
+.pop .p-zone{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
+.pop .p-price{margin-top:10px;background:#0a0c10;border:1px solid var(--border);border-radius:11px;padding:10px 12px}
+.pop .p-price .lab{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--faint)}
+.pop .p-price .val{font-size:24px;font-weight:900;color:var(--accent2);line-height:1.15}
+.pop .p-price .val small{font-size:13px;color:var(--dim);font-weight:700}
+.pop .p-row{display:flex;justify-content:space-between;font-size:13px;padding:5px 2px;border-bottom:1px dashed #232833}
+.pop .p-row:last-child{border-bottom:none}
+.pop .p-row b{color:var(--accent2)}
+.pop .p-mini{font-size:11.5px;color:var(--dim);margin-top:8px}
+.pop .p-note{font-size:12px;color:var(--dim);font-style:italic;margin-top:7px}
+.pop .p-actions{display:flex;gap:7px;margin-top:11px}
+.pop .p-actions button{flex:1;padding:7px 4px;border-radius:9px;border:1px solid var(--border2);background:#222833;
+  color:var(--ink);font-size:11.5px;font-weight:800}
+.pop .p-actions button.del{color:#ff9a9a;border-color:rgba(255,93,93,.45);background:rgba(255,93,93,.08)}
+.pop .p-actions button.suggest-btn{background:var(--accent);border-color:var(--accent);color:#fff}
+.pop .p-cheap{font-size:12px;color:var(--green);font-weight:800;margin-top:8px}
+/* identité joueur + grades/acces */
+#playerBox{margin-top:10px;background:#0a0c10;border:1px solid var(--border);border-radius:11px;padding:9px 10px}
+#playerBox label{display:block;font-size:11px;color:var(--dim);font-weight:800;margin-bottom:6px}
+.player-row{display:flex;gap:7px}
+.player-row input{flex:1;min-width:0;background:#11141a;border:1px solid var(--border2);border-radius:9px;color:var(--ink);height:34px;padding:0 10px;font-size:13px;outline:none}
+.player-row input:focus{border-color:var(--accent)}
+.player-row .btn{height:34px;padding:0 13px}
+#playerInfo{font-size:11.5px;color:var(--dim);margin-top:7px;line-height:1.45}
+#playerInfo b{color:var(--accent2)}
+.perm{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink);padding:4px 0;cursor:pointer}
+.perm input{width:auto;height:auto;accent-color:var(--accent)}
+.grade-card{border:1px solid var(--border);border-radius:11px;padding:10px 12px;margin-top:9px;background:#11141a}
+.grade-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grade-top b{color:var(--ink);font-size:13px}
+.grade-lock{font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;font-weight:800}
+.grade-perms{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.grade-perms span{font-size:10.5px;background:#222833;border:1px solid var(--border);border-radius:99px;padding:2px 8px;color:var(--dim)}
+.btn.sm{padding:5px 10px;font-size:11.5px;border-radius:8px}
+.acc-station{margin-top:10px;border-top:1px dashed var(--border2);padding-top:9px}
+.acc-station>b{color:var(--ink);font-size:12.5px}
+.acc-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#11141a;border:1px solid var(--border);border-radius:9px;padding:7px 10px;margin-top:6px;font-size:12.5px;color:var(--dim)}
+.acc-row span{overflow:hidden;text-overflow:ellipsis}
+/* toast */
+#toast{position:absolute;bottom:52px;left:50%;transform:translate(-50%,20px);z-index:1200;background:#141820;
+  border:1px solid var(--accent);color:var(--ink);padding:11px 18px;border-radius:12px;font-size:13px;font-weight:700;
+  opacity:0;pointer-events:none;transition:.25s;box-shadow:var(--shadow);max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:840px){
+  #coordsHud{left:14px}
+  #regionSwitch button{padding:7px 10px;font-size:12px;white-space:nowrap}
+  #leftPanel{width:min(348px,calc(100vw - 24px))}
+  #btnMenu{display:flex}
+  #leftPanel{top:64px}
+  #regionSwitch{top:64px}
+  #adminDrawer,#stationDrawer{width:100vw;max-width:100vw}
+  .panel-head h1{font-size:15px}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<button id="btnMenu" class="panel" title="Afficher / masquer la liste">☰</button>
+
+<aside id="leftPanel" class="panel">
+  <div class="panel-head">
+    <div class="brandline">
+      <div class="logo-badge">
+        <svg viewBox="0 0 24 24" fill="none"><path fill="#ffffff" d="M7 21V4.5A2.5 2.5 0 0 1 9.5 2h5A2.5 2.5 0 0 1 17 4.5V21h2a1 1 0 0 1 1 1v1H4v-1a1 1 0 0 1 1-1h2zm2-15v5h6v-5H9zm0 7v3h6v-3H9zm9.6-.9 2.3 2.9c.5.6.7 1.3.7 2v3.5a2.5 2.5 0 0 1-2.5 2.5H18v-2h1.1a.5.5 0 0 0 .5-.5V15l-2-2.5.999-.4zM9 18.5h6V21H9v-2.5z"/></svg>
+      </div>
+      <div>
+        <h1>Stations essence <span>Flashback FA</span></h1>
+        <p>Prix au litre en dollars — survolez ou cliquez une station.</p>
+      </div>
+    </div>
+    <div class="searchrow">
+      <div class="searchbox">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#a7aebc" stroke-width="2.4"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.6-4.6"/></svg>
+        <input id="searchInput" type="text" placeholder="Rechercher une station, un secteur…">
+      </div>
+    </div>
+    <div class="type-switch" id="typeSwitch">
+      <button data-type="toutes" class="on">⛽ Toutes</button>
+      <button data-type="essence">⛽ Essence</button>
+      <button data-type="electrique">⚡ Bornes de recharge</button>
+    </div>
+    <div id="brandChips" class="chips"></div>
+    <div class="tools-row">
+      <select id="sortSel" title="Trier la liste">
+        <option value="nom">Tri : nom A → Z</option>
+        <option value="prixAsc">Tri : prix croissant</option>
+        <option value="prixDesc">Tri : prix décroissant</option>
+        <option value="marque">Tri : marque</option>
+      </select>
+      <label class="switch" title="Colorer les pins selon le prix (vert = pas cher, rouge = cher)"><input type="checkbox" id="optPriceColor"> Code couleur prix</label>
+    </div>
+    <div id="playerBox">
+      <label>👤 Vous êtes (pseudo du serveur)</label>
+      <div class="player-row"><input id="playerPseudo" type="text" placeholder="Votre pseudo joueur"><button id="btnPlayerSet" class="btn" type="button">Valider</button></div>
+      <div id="playerInfo">Saisis ton pseudo pour retrouver tes stations gérées.</div>
+    </div>
+  </div>
+  <div id="cheapest" title="Cliquer pour afficher"></div>
+  <div class="list-head"><span>Station / borne</span><span></span><span class="r">Prix /L · /kWh</span></div>
+  <div id="stationList"></div>
+  <div class="panel-foot"><span id="footStats">—</span><span id="footUpdated">—</span></div>
+</aside>
+
+<div id="regionSwitch" class="panel">
+  <button id="regSA" class="on">San Andreas</button>
+  <button id="regCayo">Cayo Perico</button>
+</div>
+
+<div id="mapControls">
+  <div class="style-switch panel" id="styleSwitch">
+    <button data-style="dark" class="on">Sombre</button>
+    <button data-style="atlas">Atlas</button>
+    <button data-style="satellite">Satellite</button>
+  </div>
+  <div class="zoom-btns">
+    <button id="btnZoomIn" title="Zoomer">+</button>
+    <button id="btnZoomOut" title="Dézoomer">−</button>
+  </div>
+</div>
+
+<div id="coordsHud" class="panel">X : — · Y : —</div>
+<div id="priceLegend" class="panel"><span id="legMin">—</span><div class="grad"></div><span id="legMax">—</span><span><b>Code couleur prix</b></span></div>
+<div id="placeBanner">📍 Cliquez sur la carte pour placer la station… (Échap pour annuler)</div>
+
+<div id="cornerBtns">
+  <button id="btnSuggest">💡 Suggérer un ajout / prix</button>
+  <button id="btnAdmin">⚙ Mode admin <span class="dirty-dot"></span></button>
+</div>
+
+<aside id="adminDrawer">
+  <div class="adm-head">
+    <div>
+      <h2>Mode <span>admin</span></h2>
+      <p>Modifiez les prix, ajoutez ou déplacez des stations. Les changements sont enregistrés dans ce navigateur : exportez <b>stations.json</b> pour les publier sur le serveur.</p>
+    </div>
+    <button id="btnCloseAdmin" title="Fermer">✕</button>
+  </div>
+  <div class="adm-body">
+    <div id="saveStatus"></div>
+
+    <section class="adm-sec">
+      <h3>💲 Prix global</h3>
+      <div class="field"><label>Appliquer à</label>
+        <select id="gScope">
+          <option value="all">Toutes les stations</option>
+          <option value="brand">Une marque…</option>
+          <option value="zone">Une zone…</option>
+        </select>
+      </div>
+      <div class="field" id="gScopeValWrap" style="display:none"><label id="gScopeValLab">Marque</label><select id="gScopeVal"></select></div>
+      <div class="grid2">
+        <div class="field"><label>Carburant</label>
+          <select id="gFuel"><option value="essence">Essence</option><option value="diesel">Diesel</option><option value="gpl">GPL</option></select>
+        </div>
+        <div class="field"><label>Prix ($ / L)</label><input id="gPrice" type="number" step="0.01" min="0" placeholder="ex : 4.59"></div>
+      </div>
+      <button class="btn primary full" id="btnGlobalPrice">Appliquer ce prix</button>
+      <p class="hint">Astuce : pour répercuter une hausse générale, choisissez « Toutes les stations », saisissez le nouveau prix et cliquez. <b>Le champ vide (-)</b> dans les prix d'une station signifie « carburant non vendu ici ».</p>
+    </section>
+
+    <section class="adm-sec" id="admSugSection">
+      <h3>📥 Suggestions des joueurs (<span id="admSugCount">0</span>)</h3>
+      <div id="adminSugList"></div>
+      <div class="btnrow"><button class="btn" id="btnImportSug">⬆ Importer une suggestion (.json)</button></div>
+      <input type="file" id="importSugFile" accept=".json,application/json" style="display:none">
+      <p class="hint">Si le <b>backend suggestions</b> est configuré (<b>SUGGESTIONS_API</b> dans `index.html`), les suggestions arrivent <b>automatiquement ici</b> à l'ouverture du mode admin — plus aucun fichier JSON à transmettre. Sinon, la file reste locale à cet appareil (secours : import JSON). <b>Accepter</b> applique réellement le prix ou ajoute la station/borne.</p>
+    </section>
+
+    <section class="adm-sec" id="gradesSection">
+      <h3>🎖️ Grades &amp; accès des joueurs</h3>
+      <p class="hint">Les stations sont gérées par des joueurs indépendants : créez des <b>grades</b> (avec les permissions voulues), puis donnez à un joueur l'accès à <b>sa</b> station uniquement. Il retrouvera sa station via son pseudo (panneau de gauche) et pourra la gérer sans toucher aux autres.</p>
+      <div class="field"><label>Nom du nouveau grade</label><input id="gName" type="text" placeholder="ex : Co-gérant, Propriétaire, Mécanicien…"></div>
+      <div class="field"><label>Portée du grade</label>
+        <select id="gPortee">
+          <option value="station">Une seule station (celle où le grade est donné)</option>
+          <option value="toutes">Toutes les stations</option>
+          <option value="serveur">Serveur (équivalent admin)</option>
+        </select>
+      </div>
+      <div class="field"><label>Permissions</label><div id="gPerms"></div></div>
+      <button class="btn primary full" id="btnCreateGrade">＋ Créer le grade</button>
+      <div id="gradesList"></div>
+      <div style="border-top:1px dashed var(--border2);margin:14px 0 4px"></div>
+      <div class="field" style="margin-top:10px"><label>Donner un accès — station concernée</label><select id="accStation"></select></div>
+      <div class="grid2">
+        <div class="field"><label>Pseudo du joueur</label><input id="accPseudo" type="text" placeholder="ex : Karim"></div>
+        <div class="field"><label>Grade</label><select id="accGrade"></select></div>
+      </div>
+      <button class="btn primary full" id="btnAddAccess">🔑 Donner l'accès à cette station</button>
+      <div id="accessList"></div>
+      <p class="hint">⚠️ Le pseudo est <b>déclaratif</b> dans cette page statique : pensez à exporter <b>stations.json</b> après avoir attribué les accès pour les publier. Pour une sécurité totale (compte vérifié), il faudra plus tard relier cette gestion au compte FiveM du joueur.</p>
+    </section>
+
+    <section class="adm-sec" id="addSection">
+      <h3>＋ Ajouter une station</h3>
+      <button class="btn full" id="btnAddStation">📍 Placer sur la carte…</button>
+      <div class="field" style="margin-top:12px"><label>Type d'équipement</label>
+        <select id="aType"><option value="essence">⛽ Station essence</option><option value="electrique">⚡ Borne de recharge électrique</option></select>
+      </div>
+      <div id="addForm" style="display:none;margin-top:12px">
+        <div class="field"><label>Nom de la station</label><input id="aNom" type="text" placeholder="ex : Neywork LTD"></div>
+        <div class="grid2" id="aMarqueWrap">
+          <div class="field"><label>Marque</label><select id="aMarque"></select></div>
+          <div class="field"><label>Zone</label><select id="aZone"><option>Los Santos</option><option>Blaine County</option><option>Cayo Perico</option></select></div>
+        </div>
+        <div class="field" id="aZoneWrapEV" style="display:none"><label>Zone</label><select id="aZoneEV"><option>Los Santos</option><option>Blaine County</option><option>Cayo Perico</option></select></div>
+        <div class="grid2">
+          <div class="field"><label>Secteur (optionnel)</label><input id="aSecteur" type="text" placeholder="ex : Vinewood"></div>
+          <div class="field"><label>Coordonnées (auto)</label><input id="aCoords" type="text" readonly></div>
+        </div>
+        <div class="grid3" id="aPrixEssence">
+          <div class="field"><label>Essence $/L</label><input id="aPrixE" type="number" step="0.01" min="0" placeholder="4.59"></div>
+          <div class="field"><label>Diesel $/L</label><input id="aPrixD" type="number" step="0.01" min="0" placeholder="—"></div>
+          <div class="field"><label>GPL $/L</label><input id="aPrixG" type="number" step="0.01" min="0" placeholder="—"></div>
+        </div>
+        <div class="grid2" id="aPrixEV" style="display:none">
+          <div class="field"><label>Prix recharge $/kWh</label><input id="aPrixKwh" type="number" step="0.01" min="0" placeholder="0.85"></div>
+          <div class="field"><label>Puissance (optionnel)</label><input id="aPuissance" type="text" placeholder="ex : 50 kW"></div>
+        </div>
+        <div class="btnrow"><button class="btn primary" id="btnConfirmAdd">Ajouter la station</button><button class="btn" id="btnCancelAdd">Annuler</button></div>
+      </div>
+      <p class="hint">Utile si Flashback ajoute une station essence (MLO) absente de la liste, y compris sur Cayo Perico.</p>
+    </section>
+
+    <section class="adm-sec">
+      <h3>✎ Toutes les stations (<span id="admCount">0</span>)</h3>
+      <div class="field adm-search"><input id="admSearch" type="text" placeholder="Filtrer…"></div>
+      <div id="adminList"></div>
+    </section>
+
+    <section class="adm-sec">
+      <h3>💾 Données du serveur</h3>
+      <div class="btnrow">
+        <button class="btn primary" id="btnExport">⬇ Exporter stations.json</button>
+        <button class="btn" id="btnImport">⬆ Importer</button>
+      </div>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+      <div class="btnrow" style="margin-top:8px">
+        <button class="btn danger" id="btnReset">Réinitialiser les prix par défaut</button>
+      </div>
+      <p class="hint"><b>Publication :</b> après export, remplacez le fichier <b>stations.json</b> situé à côté de cette page sur votre hébergement — tous les joueurs verront alors les nouveaux prix. Pour revenir en arrière, réimportez l'ancien fichier.</p>
+    </section>
+  </div>
+</aside>
+
+<aside id="stationDrawer">
+  <div class="adm-head">
+    <div>
+      <h2>Ma <span>station</span></h2>
+      <p id="stSub">—</p>
+    </div>
+    <button id="btnCloseStation" title="Fermer" style="margin-left:auto;background:#222833;border:1px solid var(--border2);color:var(--ink);width:34px;height:34px;border-radius:10px;font-size:16px;flex:none">✕</button>
+  </div>
+  <div class="adm-body" id="stationManagerBody"></div>
+</aside>
+
+<aside id="suggestDrawer">
+  <div class="adm-head">
+    <div>
+      <h2>Suggérer un <span>ajout / prix</span></h2>
+      <p>Sans accès admin : proposez une nouvelle station (essence ou borne de recharge) ou une modification de tarif. L'équipe validera depuis son mode admin.</p>
+    </div>
+    <button id="btnCloseSuggest" title="Fermer" style="margin-left:auto;background:#222833;border:1px solid var(--border2);color:var(--ink);width:34px;height:34px;border-radius:10px;font-size:16px;flex:none">✕</button>
+  </div>
+  <div class="adm-body">
+    <div class="mode-toggle">
+      <button id="sugModeAdd" class="on">＋ Nouvelle station / borne</button>
+      <button id="sugModeModif">✎ Modifier un prix</button>
+    </div>
+
+    <section class="adm-sec">
+      <h3>📝 Votre proposition</h3>
+      <div class="field"><label>Votre pseudo (optionnel)</label><input id="sugPseudo" type="text" placeholder="ex : Maxime_D"></div>
+
+      <div id="sugAddFields">
+        <div class="field"><label>Type de station / équipement *</label>
+          <select id="sugType">
+            <option value="RON">⛽ Station essence — RON</option>
+            <option value="LTD Gasoline">⛽ Station essence — LTD Gasoline</option>
+            <option value="Xero">⛽ Station essence — Xero</option>
+            <option value="Globe Oil">⛽ Station essence — Globe Oil</option>
+            <option value="Indépendante">⛽ Station essence — Indépendante</option>
+            <option value="electrique">⚡ Borne de recharge électrique</option>
+          </select>
+        </div>
+        <div class="field"><label>Emplacement * — cliquez sur la carte</label>
+          <button class="btn full" id="btnSugPlace">📍 Placer sur la carte…</button>
+          <div id="sugCoordsTxt" style="font-size:12px;color:var(--accent2);margin-top:6px;font-weight:700">Aucun emplacement sélectionné</div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Coordonnée X (facultatif)</label><input id="sugX" type="number" step="0.01" placeholder="ex : 1722.97"></div>
+          <div class="field"><label>Coordonnée Y (facultatif)</label><input id="sugY" type="number" step="0.01" placeholder="ex : 2039.02"></div>
+        </div>
+        <button class="btn full" id="btnSugUseCoords" style="margin-bottom:12px">Utiliser ces coordonnées</button>
+        <div class="field"><label>Adresse / secteur (proposé automatiquement, modifiable)</label><input id="sugSecteur" type="text" placeholder="Sera proposé après le placement sur la carte"></div>
+        <div class="field"><label>Nom de la station (modifiable)</label><input id="sugNom" type="text" placeholder="ex : LTD — Chumash"></div>
+      </div>
+
+      <div id="sugModifFields" style="display:none">
+        <div class="field"><label>Station / borne concernée *</label><select id="sugStation"></select></div>
+        <div id="sugCurrent" style="font-size:12.5px;color:var(--dim);margin-bottom:10px;line-height:1.5"></div>
+        <div class="field"><label>Carburant concerné</label><select id="sugFuel"></select></div>
+      </div>
+
+      <div class="field"><label id="sugPriceLab">Prix proposé ($ / litre) *</label><input id="sugPrice" type="number" step="0.01" min="0" placeholder="ex : 4.59"></div>
+      <div class="field"><label>Motif (optionnel)</label><textarea id="sugMotif" rows="2" placeholder="ex : alignement des prix du secteur, nouvelle borne MLO…"></textarea></div>
+      <button class="btn primary full" id="btnSubmitSuggest">📨 Envoyer la suggestion</button>
+      <p class="hint">Si le serveur a configuré le backend suggestions du site, ta suggestion part <b>directement à l'équipe</b>, sans rien à faire. Sinon, elle reste enregistrée sur cet appareil : utilise alors <b>Copier</b> (texte à transmettre à l'équipe) ci-dessous.</p>
+    </section>
+
+    <section class="adm-sec">
+      <h3>🗒 Mes suggestions</h3>
+      <div id="mySugList"></div>
+    </section>
+  </div>
+</aside>
+
+<div id="toast"></div>
+
+<script src="assets/leaflet.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   CONFIG
+============================================================ */
+// Laissez vide ("") = mode admin libre. Renseignez un code (ex "1234")
+// pour protéger le mode admin par un code PIN si la page est publique.
+const ADMIN_PIN = "";
+// Les suggestions sont gérées uniquement par le site web (backend ci-dessous).
+// Backend suggestions du site (recommandé) : URL de base du backend hébergé par le
+// site lui-même. Sur Netlify : "/.netlify/functions" (voir le package webmap-netlify).
+// Si renseigné, les suggestions sont envoyées directement au backend du site (zéro
+// JSON à transmettre) et l'admin les retrouve automatiquement dans le mode admin.
+const SUGGESTIONS_API = "";
+// Token admin du backend : laissez vide ici, il sera demandé à l'ouverture du mode
+// admin puis mémorisé sur cet appareil uniquement. Le token réel vit côté serveur
+// (variable d'environnement ADMIN_TOKEN), jamais dans la page.
+const ADMIN_API_TOKEN = "";
+const LS_API_TOKEN_KEY = "flashback_essence_api_token";
+// Coordonnées virtuelles de Cayo Perico dans la même carte (zone, sud-est de San Andreas)
+const CAYO_BOUNDS = L.latLngBounds([-6178, 4100], [-4222, 6300]);
+
+const MARQUES = ["RON","LTD Gasoline","Xero","Globe Oil","Indépendante","Autre"];
+const MARQUE_COLORS = {
+  "RON":"#2478e0", "LTD Gasoline":"#1faa59", "Xero":"#0fb5a3",
+  "Globe Oil":"#ef7d1a", "Indépendante":"#8a63d2", "Autre":"#8a93a5"
+};
+const ZONES = ["Los Santos","Blaine County","Cayo Perico"];
+const LS_KEY = "flashback_essence_stations_v1";
+const LS_SUG_KEY = "flashback_essence_suggestions_v1";
+const LS_PLAYER_KEY = "flashback_essence_player_v1";
+/* Grades & accès par station : un joueur gère uniquement les stations auxquelles
+   l'admin lui a donné accès (s.acces = [{pseudo, gradeId}]). */
+const PERMISSIONS = [
+  ["prix","Modifier les prix"],
+  ["deplacer","Déplacer la station"],
+  ["supprimer","Supprimer la station"],
+  ["suggestions","Valider les suggestions de sa station"],
+  ["ajout","Ajouter une station / borne"],
+  ["export","Exporter stations.json"],
+  ["acces","Gérer les accès à la station"]
+];
+function defaultGrades(){
+  return [
+    {id:"admin_serveur", nom:"Admin serveur", portee:"serveur", permissions:["prix","deplacer","supprimer","suggestions","ajout","export","acces"], verrouille:true},
+    {id:"gerant", nom:"Gérant de station", portee:"station", permissions:["prix","suggestions","acces"]},
+    {id:"technicien", nom:"Technicien", portee:"station", permissions:["prix","deplacer"]},
+    {id:"employe", nom:"Employé de station", portee:"station", permissions:["suggestions"]}
+  ];
+}
+function slugGrade(nom){
+  return (nom||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"") || "grade";
+}
+function normalizeGrade(g){
+  if(!g || typeof g.nom!=="string" || !g.nom.trim()) return null;
+  const perms = PERMISSIONS.map(x=>x[0]);
+  return {
+    id: (typeof g.id==="string" && g.id.trim()) ? g.id.trim() : slugGrade(g.nom),
+    nom: g.nom.trim(),
+    portee: ["station","toutes","serveur"].includes(g.portee) ? g.portee : "station",
+    permissions: Array.isArray(g.permissions) ? g.permissions.filter(x=>perms.includes(x)) : [],
+    verrouille: !!g.verrouille
+  };
+}
+function normalizeGrades(arr){
+  const out = defaultGrades();
+  if(Array.isArray(arr)){
+    arr.forEach(raw=>{
+      const g = normalizeGrade(raw); if(!g) return;
+      const i = out.findIndex(x=>x.id===g.id);
+      if(i>=0){ if(!out[i].verrouille) out[i]=g; }
+      else out.push(g);
+    });
+  }
+  return out;
+}
+function pseudoKey(p){ return (p||"").trim().toLowerCase(); }
+const EV_COLOR = "#65a30d";
+
+// Jeu de secours si stations.json ne peut pas être chargé (ouverture en file://)
+const EMBEDDED = {"version":1,"serveur":"Flashback FA","devise":"$","unite":"/L","note":"Prix par défaut des pompes : 8 $/L. Modifiez en mode admin puis exportez ce fichier.","stations":[{"id":"davis_ron","nom":"Davis Avenue","marque":"RON","secteur":"Davis","zone":"Los Santos","x":176.63,"y":-1562.03,"z":29.26,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"grove_ltd","nom":"Grove Street","marque":"LTD Gasoline","secteur":"Grove Street, Davis","zone":"Los Santos","x":-70.21,"y":-1761.79,"z":29.53,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"dutchlondon_xero","nom":"Dutch London","marque":"Xero","secteur":"Dutch London St, La Puerta","zone":"Los Santos","x":-526.02,"y":-1211.0,"z":18.18,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"littleseoul_ltd","nom":"Little Seoul","marque":"LTD Gasoline","secteur":"Little Seoul","zone":"Los Santos","x":-724.62,"y":-935.16,"z":19.21,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"strawberry_xero","nom":"Strawberry Avenue","marque":"Xero","secteur":"Strawberry Ave","zone":"Los Santos","x":265.65,"y":-1261.31,"z":29.29,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"popular_ron","nom":"Popular Street","marque":"RON","secteur":"Popular St, La Mesa","zone":"Los Santos","x":819.65,"y":-1028.85,"z":26.4,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"capital_ron","nom":"Capital Boulevard","marque":"RON","secteur":"Capital Blvd, El Burro Heights","zone":"Los Santos","x":1208.95,"y":-1402.57,"z":35.22,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"mirrorpark_ltd","nom":"Mirror Park","marque":"LTD Gasoline","secteur":"Mirror Park","zone":"Los Santos","x":1181.38,"y":-330.85,"z":69.32,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"clinton_globe","nom":"Clinton Avenue","marque":"Globe Oil","secteur":"Clinton Ave, Downtown Vinewood","zone":"Los Santos","x":620.84,"y":269.1,"z":103.09,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"rockford_ron","nom":"North Rockford","marque":"RON","secteur":"North Rockford","zone":"Los Santos","x":-1437.62,"y":-276.75,"z":46.21,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"greatocean_xero","nom":"Great Ocean Highway","marque":"Xero","secteur":"Great Ocean Highway, Chumash","zone":"Los Santos","x":-2096.24,"y":-320.29,"z":13.17,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"altastreet_globe","nom":"Alta Street","marque":"Globe Oil","secteur":"Alta St, Downtown","zone":"Los Santos","x":-319.29,"y":-1471.72,"z":30.55,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"richman_ltd","nom":"Richman Glen","marque":"LTD Gasoline","secteur":"Richman Glen","zone":"Los Santos","x":-1800.38,"y":803.66,"z":138.65,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"palomino_ron","nom":"Palomino Freeway","marque":"RON","secteur":"Tataviam Truck Stop, Palomino Fwy","zone":"Los Santos","x":2581.32,"y":362.04,"z":108.47,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"route68_ron","nom":"Route 68 West","marque":"RON","secteur":"Route 68, Lago Zancudo","zone":"Blaine County","x":-2555.0,"y":2334.4,"z":33.08,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"route68_xero","nom":"Route 68","marque":"Xero","secteur":"Route 68, Harmony (ouest)","zone":"Blaine County","x":49.42,"y":2778.79,"z":58.04,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"route68_workshop","nom":"Route 68 Workshop","marque":"Globe Oil","secteur":"Route 68 — atelier","zone":"Blaine County","x":263.89,"y":2606.46,"z":44.98,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"route68_globe","nom":"Route 68 East","marque":"Globe Oil","secteur":"Route 68 (est)","zone":"Blaine County","x":1039.96,"y":2671.13,"z":39.55,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"harmony_globe","nom":"Harmony","marque":"Globe Oil","secteur":"Harmony","zone":"Blaine County","x":1207.26,"y":2660.18,"z":37.9,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"rexsdiner_globe","nom":"Rex's Diner","marque":"Globe Oil","secteur":"Rex's Diner, Grand Senora Desert","zone":"Blaine County","x":2539.69,"y":2594.19,"z":37.94,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"senora_xero","nom":"Senora Freeway","marque":"Xero","secteur":"Senora Freeway","zone":"Blaine County","x":2679.86,"y":3263.95,"z":55.24,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"sandy_xero","nom":"Sandy Shores","marque":"Xero","secteur":"Sandy Shores","zone":"Blaine County","x":2005.06,"y":3773.89,"z":32.4,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"sandy_globe","nom":"Sandy Shores Airfield","marque":"Globe Oil","secteur":"Sandy Shores Airfield","zone":"Blaine County","x":1784.32,"y":3330.55,"z":41.25,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"grapeseed_ltd","nom":"Grapeseed","marque":"LTD Gasoline","secteur":"Grapeseed","zone":"Blaine County","x":1687.16,"y":4929.39,"z":42.08,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"paleto_globe","nom":"Paleto Highway","marque":"Globe Oil","secteur":"Procopio Truck Stop, Paleto Bay","zone":"Blaine County","x":1701.31,"y":6416.03,"z":32.76,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"paleto_ron","nom":"Paleto Bay","marque":"RON","secteur":"Paleto Bay","zone":"Blaine County","x":179.86,"y":6602.84,"z":31.87,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"paleto_xero","nom":"Paleto Boulevard","marque":"Xero","secteur":"Paleto Boulevard","zone":"Blaine County","x":-94.46,"y":6419.59,"z":31.49,"prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","type":"essence","acces":[]},{"id":"cayo_pont_station","nom":"Station du Pont (Supérette)","marque":"Indépendante","secteur":"Pont vers Cayo Perico — supérette","zone":"Cayo Perico","x":5371.11,"y":-4967.73,"z":0,"type":"essence","prix":{"essence":8.0,"diesel":null,"gpl":null,"kwh":null},"note":"","acces":[]}],"grades":[{"id":"admin_serveur","nom":"Admin serveur","portee":"serveur","permissions":["prix","deplacer","supprimer","suggestions","ajout","export","acces"],"verrouille":true},{"id":"gerant","nom":"Gérant de station","portee":"station","permissions":["prix","suggestions","acces"]},{"id":"technicien","nom":"Technicien","portee":"station","permissions":["prix","deplacer"]},{"id":"employe","nom":"Employé de station","portee":"station","permissions":["suggestions"]}]};
+
+/* ============================================================
+   ÉTAT
+============================================================ */
+let DATA = { stations: [], grades: defaultGrades() };          // données courantes (file + overrides)
+let fileStationsJSON = "";            // JSON tel que chargé depuis stations.json
+let region = "sa";                    // "sa" | "cayo"
+let adminOn = false;
+let currentPseudo = "";
+try{ currentPseudo = (localStorage.getItem(LS_PLAYER_KEY)||"").trim(); }catch(e){}
+let priceColorMode = false;
+let brandFilter = new Set();          // marques masquées (vide = tout afficher)
+let searchText = "";
+let sortMode = "nom";
+let pendingAdd = null;                // {x,y}
+let pendingMoveId = null;
+let pendingSuggest = false;           // placement d'une suggestion en cours
+let suggestData = null;               // {x,y,region} issu du clic carte (suggestion d'ajout)
+let suggestPreview = null;            // repère temporaire de la suggestion
+let typeFilter = "toutes";            // toutes | essence | electrique
+let sugMode = "ajout";                // ajout | modif
+let suggestions = [];                 // suggestions connues (localStorage / importées)
+const markers = {};                   // id -> L.marker
+
+/* ============================================================
+   OUTILS
+============================================================ */
+const $ = s => document.querySelector(s);
+const fmt = v => (v===null||v===undefined||v==="") ? "—" :
+  Number(v).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmt$ = v => fmt(v) + " $";
+const esc = s => String(s??"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const stationById = id => DATA.stations.find(s => s.id === id);
+const isCayo = s => s.zone === "Cayo Perico";
+const sType = s => s.type === "electrique" ? "electrique" : "essence";
+const isEV = s => sType(s) === "electrique";
+const primaryPrice = s => isEV(s) ? s.prix.kwh : s.prix.essence;
+const priceUnit = s => isEV(s) ? "/kWh" : "/L";
+const priceLab = s => isEV(s) ? "Prix de recharge" : "Prix essence";
+function normalizeStation(s){
+  if(s.type !== "electrique") s.type = "essence";
+  s.prix = Object.assign({essence:null, diesel:null, gpl:null, kwh:null}, s.prix || {});
+  s.acces = Array.isArray(s.acces)
+    ? s.acces.filter(a=>a && typeof a.pseudo==="string" && a.pseudo.trim() && a.gradeId)
+             .map(a=>({pseudo:a.pseudo.trim(), gradeId:String(a.gradeId)}))
+    : [];
+  return s;
+}
+function typeRange(type){
+  const p = DATA.stations.filter(s=>sType(s)===type).map(primaryPrice).filter(v=>typeof v==="number");
+  return p.length ? {min:Math.min(...p), max:Math.max(...p)} : {min:0, max:1};
+}
+const toLL = s => L.latLng(s.y, s.x);
+function essencePrices(list){ return list.map(s=>s.prix.essence).filter(v=>typeof v==="number"); }
+function priceRange(type){
+  return typeRange(type || (typeFilter==="electrique" ? "electrique" : "essence"));
+}
+function priceColorFor(s){
+  const v = primaryPrice(s);
+  if(typeof v!=="number") return "#8a93a5";
+  const {min,max} = typeRange(sType(s));
+  const t = max>min ? (v-min)/(max-min) : .5;
+  const hue = 130 - t*130; // 130 (vert) -> 0 (rouge)
+  return `hsl(${hue} 72% 45%)`;
+}
+function pinColor(s){
+  if(priceColorMode) return priceColorFor(s);
+  if(isEV(s)) return EV_COLOR;
+  return MARQUE_COLORS[s.marque] || "#8a93a5";
+}
+let toastTimer=null;
+function toast(msg,ms=3200){
+  const t=$("#toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),ms);
+}
+function numOrNull(v){ const n=parseFloat(String(v).replace(",",".")); return isNaN(n)?null:n; }
+
+/* ============================================================
+   CHARGEMENT / SAUVEGARDE
+============================================================ */
+function payloadJSON(pretty=false){
+  const out = { version:2, serveur:"Flashback FA", devise:"$", unite:"/L", stations:DATA.stations, grades:DATA.grades };
+  return pretty ? JSON.stringify(out,null,2) : JSON.stringify(out);
+}
+function saveLocal(){
+  try{ localStorage.setItem(LS_KEY, payloadJSON()); }catch(e){}
+  refreshSaveStatus();
+}
+function clearLocal(){ try{ localStorage.removeItem(LS_KEY); }catch(e){} }
+function hasLocalChanges(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(!raw) return false;
+    return raw !== fileStationsJSON;
+  }catch(e){ return false; }
+}
+function refreshSaveStatus(){
+  const dirty = hasLocalChanges();
+  const st = $("#saveStatus");
+  $("#btnAdmin").classList.toggle("dirty", dirty);
+  if(!st) return;
+  st.className = "show " + (dirty ? "dirty" : "ok");
+  st.innerHTML = dirty
+    ? "⚠️ <b>Modifications locales non publiées.</b> Exportez <b>stations.json</b> (section Données du serveur) puis remplacez le fichier sur l'hébergement pour que tous les joueurs voient les nouveaux prix."
+    : "✅ Aucune modification en attente. Les prix affichés correspondent au fichier <b>stations.json</b> du serveur.";
+}
+async function loadData(){
+  let fileData = EMBEDDED;
+  try{
+    const r = await fetch("stations.json", {cache:"no-store"});
+    if(r.ok) fileData = await r.json();
+  }catch(e){ /* file:// : on prend le jeu embarqué */ }
+  if(!fileData || !Array.isArray(fileData.stations)){
+    fileData = { stations: [] };
+  }
+  DATA = fileData;
+  DATA.stations.forEach(normalizeStation);
+  DATA.grades = normalizeGrades(DATA.grades);
+  fileStationsJSON = payloadJSON();
+  // overrides locaux (mode admin) prioritaires — ancien format (tableau) ou nouveau (objet)
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){
+      const parsed = JSON.parse(raw);
+      const arr = Array.isArray(parsed) ? parsed : parsed.stations;
+      if(Array.isArray(arr) && arr.length) DATA.stations = arr.map(normalizeStation);
+      if(parsed && !Array.isArray(parsed) && Array.isArray(parsed.grades)) DATA.grades = normalizeGrades(parsed.grades);
+    }
+  }catch(e){}
+  renderPlayerBox();
+}
+
+/* ============================================================
+   CARTE
+============================================================ */
+const GTA_CRS = L.extend({}, L.CRS.Simple, {
+  projection: L.Projection.LonLat,
+  scale: z => Math.pow(2, z),
+  zoom: s => Math.log(s)/Math.LN2,
+  transformation: new L.Transformation(0.02072, 117.3, -0.0205, 172.8),
+  infinite: true
+});
+const map = L.map("map", {
+  crs: GTA_CRS, minZoom: 2, maxZoom: 7, zoomControl: false,
+  attributionControl: true, zoomSnap: .25, wheelPxPerZoomLevel: 90
+});
+map.attributionControl.setPrefix("");
+
+const worldBounds = L.latLngBounds(
+  map.unproject([0,8192], 5),
+  map.unproject([8192,0], 5)
+);
+// Cadrage « terres » de San Andreas (évite les grands océans du fond de carte)
+const LAND_BOUNDS = L.latLngBounds([-3600,-3450],[6950,4150]);
+const tileOpts = { minZoom:0, maxZoom:6, maxNativeZoom:5, bounds:worldBounds, attribution:"Carte © Rockstar Games · tuiles FiveDock" };
+const atlasLayer = L.tileLayer("https://assets.fivedock.dev/maps/styleatlas/{z}/{x}/{y}.jpg", tileOpts);
+const satelliteLayer = L.tileLayer("https://assets.fivedock.dev/maps/stylesatelite/{z}/{x}/{y}.jpg", tileOpts);
+// Miroir de secours (GitHub Pages) si le CDN principal est injoignable
+let tileFallbackDone = false;
+function wireTileFallback(layer, styleName){
+  layer.on("tileerror", () => {
+    if(tileFallbackDone) return;
+    setTimeout(() => {
+      if(tileFallbackDone) return;
+      const loaded = document.querySelectorAll(".leaflet-tile-loaded").length;
+      if(loaded === 0){
+        tileFallbackDone = true;
+        const mirror = "https://viruxe.github.io/gtav-map-tiles/" + styleName + "/{z}/{x}-{y}.webp";
+        atlasLayer.setUrl(mirror.replace("/atlas/","/atlas/"));
+        satelliteLayer.setUrl(mirror.replace("/atlas/","/satelite/"));
+        toast("CDN de carte principal injoignable : bascule sur le miroir GitHub.");
+      }
+    }, 4500);
+  });
+}
+wireTileFallback(atlasLayer, "atlas");
+atlasLayer.addTo(map);
+map.setMaxBounds(worldBounds.pad(0.12));
+
+// Cayo Perico (image plein cadre, placée au sud-est dans le même repère)
+const cayoOverlay = L.imageOverlay("cayo-perico.jpg", CAYO_BOUNDS, { className:"cayo-img", interactive:false });
+cayoOverlay.addTo(map);
+
+const saGroup = L.layerGroup().addTo(map);
+const cayoGroup = L.layerGroup();
+
+/* ---------- icônes & popups ---------- */
+const PUMP_SVG = '<svg viewBox="0 0 24 24"><path fill="#fff" d="M7 21V4.5A2.5 2.5 0 0 1 9.5 2h5A2.5 2.5 0 0 1 17 4.5V21h2a1 1 0 0 1 1 1v1H4v-1a1 1 0 0 1 1-1h2zm2-15v5h6v-5H9zm0 7v3h6v-3H9zm9.6-.9 2.3 2.9c.5.6.7 1.3.7 2v3.5a2.5 2.5 0 0 1-2.5 2.5H18v-2h1.1a.5.5 0 0 0 .5-.5V15l-2-2.5.999-.4zM9 18.5h6V21H9v-2.5z"/></svg>';
+const BOLT_SVG = '<svg viewBox="0 0 24 24"><path fill="#fff" d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>';
+function makeIcon(s){
+  const ev = isEV(s);
+  const c = pinColor(s);
+  return L.divIcon({
+    className: "station-marker",
+    html: `<div class="pin"><div class="pin-icon ${ev?"ev":""}" style="--c:${c};background:${c}">${ev?BOLT_SVG:PUMP_SVG}</div><div class="pin-price">${fmt(primaryPrice(s))} $</div></div>`,
+    iconSize: [38, 52], iconAnchor: [19, 20], popupAnchor: [0, -14], tooltipAnchor: [0, -18]
+  });
+}
+function cheapestIdOfType(type){
+  let best=null;
+  for(const s of DATA.stations){
+    if(sType(s)!==type) continue;
+    const v = primaryPrice(s);
+    if(typeof v!=="number") continue;
+    if(!best || v < primaryPrice(best)) best=s;
+  }
+  return best ? best.id : null;
+}
+const cheapestId = () => cheapestIdOfType("essence");
+function popupHTML(s){
+  const ev = isEV(s);
+  const c = ev ? EV_COLOR : (MARQUE_COLORS[s.marque] || "#8a93a5");
+  const rows = [];
+  if(!ev){
+    if(typeof s.prix.diesel==="number") rows.push(`<div class="p-row"><span>Diesel</span><b>${fmt$(s.prix.diesel)} /L</b></div>`);
+    if(typeof s.prix.gpl==="number") rows.push(`<div class="p-row"><span>GPL</span><b>${fmt$(s.prix.gpl)} /L</b></div>`);
+  }
+  const cheap = s.id===cheapestIdOfType(sType(s)) && typeof primaryPrice(s)==="number";
+  let actions;
+  if(adminOn){
+    actions = `<div class="p-actions">
+      <button data-act="edit" data-id="${s.id}">✎ Modifier les prix</button>
+      <button data-act="move" data-id="${s.id}">📍 Déplacer</button>
+      <button data-act="del" data-id="${s.id}" class="del">Supprimer</button>
+    </div>`;
+  } else {
+    const g = accessGrade(s) || playerGlobalGrade();
+    const canManage = !!g && ["prix","deplacer","supprimer","suggestions","acces"].some(pp=>canOnStation(s,pp));
+    actions = `<div class="p-actions">${canManage ? `<button data-act="manage" data-id="${s.id}" class="suggest-btn">🛠️ Gérer ma station</button>` : ""}<button data-act="suggest" data-id="${s.id}"${canManage?"":' class="suggest-btn"'}>💡 ${canManage?"Suggérer un prix":"Suggérer une modification de prix"}</button></div>`
+      + (g ? `<div class="p-mini">🎖️ ${esc(g.nom)} — accès de ${esc(currentPseudo)}</div>` : "");
+  }
+  const coords = isCayo(s)
+    ? `Cayo Perico — X ${Math.round(s.x)} · Y ${Math.round(s.y)} (repère carte)`
+    : `X ${Math.round(s.x)} · Y ${Math.round(s.y)}` + (typeof s.z==="number" ? ` · Z ${Math.round(s.z)}` : "");
+  return `<div class="pop">
+    <span class="p-brand" style="background:${c}">${ev ? "⚡ Borne de recharge" : esc(s.marque)}</span>
+    <h3>${esc(s.nom)}</h3>
+    <div class="p-sec">${esc(s.secteur||"")}</div>
+    <div class="p-zone">${esc(s.zone)}</div>
+    <div class="p-price">
+      <div class="lab">${priceLab(s)}</div>
+      <div class="val">${fmt(primaryPrice(s))} <small>$ ${ev ? "/ kWh" : "/ litre"}</small></div>
+      ${rows.join("")}
+    </div>
+    ${cheap ? `<div class="p-cheap">★ ${ev ? "Borne la moins chère de la carte" : "Station la moins chère de la carte"}</div>` : ""}
+    ${s.note ? `<div class="p-note">${esc(s.note)}</div>` : ""}
+    <div class="p-mini">${ev ? "⚡" : "⛽"} ${coords}</div>
+    ${actions}
+  </div>`;
+}
+function tooltipHTML(s){
+  const kind = isEV(s) ? "⚡ Borne de recharge" : esc(s.marque);
+  return `<b>${esc(s.nom)}</b><br><span style="color:#a7aebc">${kind} · ${esc(s.zone)}</span><br><span class="tp">${fmt$(primaryPrice(s))} ${priceUnit(s)}</span>`;
+}
+function createMarker(s){
+  const m = L.marker(toLL(s), { icon: makeIcon(s), title: s.nom, keyboard:false });
+  m.bindTooltip(tooltipHTML(s), { direction:"top", offset:[0,-20], opacity:1, className:"station-tip" });
+  m.bindPopup(popupHTML(s), { maxWidth:300, closeButton:true });
+  m.on("click", () => selectStation(s.id, false));
+  m.on("popupopen", () => {
+    const pop = m.getPopup(); if(pop) pop.setContent(popupHTML(s));  // contenu selon le grade (admin / joueur) au moment de l'ouverture
+    document.querySelectorAll(".station-marker").forEach(el=>el.classList.remove("pin-selected"));
+    const el = m.getElement(); if(el) el.classList.add("pin-selected");
+    try{ history.replaceState(null,"","#station="+encodeURIComponent(s.id)); }catch(e){}
+  });
+  m.on("popupclose", () => {
+    const el = m.getElement(); if(el) el.classList.remove("pin-selected");
+    try{ history.replaceState(null,"",location.pathname); }catch(e){}
+  });
+  markers[s.id] = m;
+  (isCayo(s) ? cayoGroup : saGroup).addLayer(m);
+  return m;
+}
+function refreshMarker(s){
+  const m = markers[s.id]; if(!m) return;
+  m.setIcon(makeIcon(s));
+  const tt = m.getTooltip(); if(tt) tt.setContent(tooltipHTML(s));
+  if(m.isPopupOpen()) m.setPopupContent(popupHTML(s));
+}
+function refreshAllIcons(){ DATA.stations.forEach(refreshMarker); }
+function selectStation(id, fly=true){
+  const s = stationById(id); if(!s) return;
+  const needRegion = isCayo(s) ? "cayo" : "sa";
+  if(needRegion !== region) setRegion(needRegion, false);
+  const m = markers[id]; if(!m) return;
+  if(fly){
+    const targetZoom = Math.max(map.getZoom(), 5);
+    map.flyTo(toLL(s), targetZoom, { duration:.8 });
+    setTimeout(()=>m.openPopup(), 850);
+  }
+}
+
+/* ============================================================
+   LISTE LATÉRALE
+============================================================ */
+function visibleStations(){
+  let list = DATA.stations.filter(s => isCayo(s) === (region==="cayo"));
+  if(typeFilter!=="toutes") list = list.filter(s => sType(s)===typeFilter);
+  const q = searchText.trim().toLowerCase();
+  if(q) list = list.filter(s => `${s.nom} ${s.marque} ${s.secteur} ${s.zone} ${isEV(s)?"electrique borne recharge":"essence"}`.toLowerCase().includes(q));
+  if(brandFilter.size) list = list.filter(s => !brandFilter.has(s.marque));
+  const by = {
+    nom:(a,b)=>a.nom.localeCompare(b.nom,"fr"),
+    prixAsc:(a,b)=>(primaryPrice(a)??1e9)-(primaryPrice(b)??1e9),
+    prixDesc:(a,b)=>(primaryPrice(b)??-1)-(primaryPrice(a)??-1),
+    marque:(a,b)=>a.marque.localeCompare(b.marque,"fr") || a.nom.localeCompare(b.nom,"fr")
+  };
+  return list.sort(by[sortMode] || by.nom);
+}
+function renderChips(){
+  const wrap = $("#brandChips");
+  const present = [...new Set(DATA.stations.map(s=>s.marque))];
+  wrap.innerHTML = present.map(b=>{
+    const off = brandFilter.has(b);
+    return `<button class="chip ${off?"":"on"}" data-brand="${esc(b)}"><span class="dot" style="background:${MARQUE_COLORS[b]||"#888"}"></span>${esc(b)}</button>`;
+  }).join("");
+  wrap.querySelectorAll(".chip").forEach(ch=>{
+    ch.addEventListener("click", ()=>{
+      const b = ch.dataset.brand;
+      brandFilter.has(b) ? brandFilter.delete(b) : brandFilter.add(b);
+      renderChips(); renderList();
+    });
+  });
+}
+function renderList(){
+  const list = visibleStations();
+  const box = $("#stationList");
+  const cheapEss = cheapestIdOfType("essence");
+  const cheapEV = cheapestIdOfType("electrique");
+  if(!list.length){
+    box.innerHTML = region==="cayo"
+      ? `<div class="empty-msg">🌴 Aucune station ni borne de recharge sur Cayo Perico.<br>Le mode admin (ou une suggestion) permet d'en ajouter si votre serveur en a créé une.</div>`
+      : `<div class="empty-msg">Aucune station ne correspond à la recherche / aux filtres.</div>`;
+  } else {
+    box.innerHTML = list.map(s=>`
+      <div class="st-row" data-id="${s.id}">
+        <div class="nm">${esc(s.nom)}${typeof primaryPrice(s)==="number" && s.id===(isEV(s)?cheapEV:cheapEss) ? '<span class="x">★ moins chère</span>' : ""}${isManagerOf(s) ? '<span class="x" style="color:var(--accent2)">🎖️ Ma station</span>' : ""}</div>
+        <div class="pr">${fmt(primaryPrice(s))} <small>$ ${isEV(s)?"/kWh":"/L"}</small></div>
+        <div class="sub"><span class="dot" style="background:${isEV(s)?EV_COLOR:(MARQUE_COLORS[s.marque]||"#888")}"></span>${isEV(s)?"⚡ Recharge électrique":esc(s.marque)} · ${esc(s.secteur||s.zone)}</div>
+        <div></div>
+        ${typeof primaryPrice(s)==="number" && s.id===(isEV(s)?cheapEV:cheapEss) ? '<div class="badge-min">Meilleur prix de la carte</div>' : ""}
+      </div>`).join("");
+    box.querySelectorAll(".st-row").forEach(row=>{
+      const id = row.dataset.id;
+      row.addEventListener("click", ()=>selectStation(id, true));
+      row.addEventListener("mouseenter", ()=>{
+        row.classList.add("hot");
+        const m = markers[id]; if(m){ const el=m.getElement(); if(el) el.classList.add("pin-hot"); }
+      });
+      row.addEventListener("mouseleave", ()=>{
+        row.classList.remove("hot");
+        const m = markers[id]; if(m){ const el=m.getElement(); if(el) el.classList.remove("pin-hot"); }
+      });
+    });
+  }
+  // bandeau moins chère (périmètre = région + type affichés)
+  const chEl = $("#cheapest");
+  const inRegion = t => DATA.stations.filter(s=>sType(s)===t && typeof primaryPrice(s)==="number" && isCayo(s)===(region==="cayo"));
+  const bestOf = t => { const a=inRegion(t); return a.length ? a.reduce((x,y)=> primaryPrice(y) < primaryPrice(x) ? y : x) : null; };
+  const lines = [];
+  let firstBest = null;
+  if(typeFilter!=="electrique"){ const b=bestOf("essence"); if(b){ lines.push(`⛽ <span>Essence la moins chère : <b>${esc(b.nom)}</b></span><span class="cp">${fmt$(primaryPrice(b))} /L</span>`); firstBest = firstBest || b; } }
+  if(typeFilter!=="essence"){ const b=bestOf("electrique"); if(b){ lines.push(`⚡ <span>Recharge la moins chère : <b>${esc(b.nom)}</b></span><span class="cp">${fmt$(primaryPrice(b))} /kWh</span>`); firstBest = firstBest || b; } }
+  if(lines.length){
+    chEl.style.display = "flex";
+    chEl.style.flexDirection = "column";
+    chEl.style.alignItems = "stretch";
+    chEl.style.gap = "3px";
+    chEl.innerHTML = lines.map(l=>`<div style="display:flex;gap:8px;align-items:center">${l}</div>`).join("");
+    chEl.onclick = ()=>selectStation(firstBest.id, true);
+  } else chEl.style.display = "none";
+  // pied : fourchettes séparées par type ($/L essence, $/kWh recharge)
+  const rng = t => { const a=list.filter(s=>sType(s)===t).map(primaryPrice).filter(v=>typeof v==="number");
+    return a.length ? `${fmt$(Math.min(...a))} – ${fmt$(Math.max(...a))}` : null; };
+  const rE = rng("essence"), rV = rng("electrique");
+  const segs = [];
+  if(rE) segs.push(`⛽ ${rE}/L`);
+  if(rV) segs.push(`⚡ ${rV}/kWh`);
+  $("#footStats").innerHTML = `<b>${list.length}</b> station${list.length>1?"s":""}${segs.length ? ` · ${segs.join(" · ")}` : ""}`;
+  const r = priceRange();
+  $("#legMin").textContent = fmt$(r.min);
+  $("#legMax").textContent = fmt$(r.max);
+}
+
+/* ============================================================
+   RÉGION / STYLE
+============================================================ */
+function flyFit(bounds){
+  // Vol longue distance : la viscosité maxBounds bride le zoom de Leaflet en cours de vol.
+  // On la neutralise pendant le vol, puis on recadre le zoom exact en fin de vol.
+  const target = map.getBoundsZoom(bounds);
+  map.options.maxBoundsViscosity = 0;
+  map.flyToBounds(bounds, {duration:.9});
+  map.once('moveend', ()=>{
+    map.options.maxBoundsViscosity = 1.0;
+    if(Math.abs(map.getZoom()-target) > 0.01) map.setView(map.getCenter(), target, {animate:false});
+  });
+}
+function setRegion(r, fit=true){
+  region = r;
+  $("#regSA").classList.toggle("on", r==="sa");
+  $("#regCayo").classList.toggle("on", r==="cayo");
+  if(r==="cayo"){
+    map.removeLayer(saGroup); map.addLayer(cayoGroup);
+    map.setMaxBounds(CAYO_BOUNDS.pad(0.35));
+    if(fit) flyFit(CAYO_BOUNDS.pad(0.06));
+  } else {
+    map.removeLayer(cayoGroup); map.addLayer(saGroup);
+    map.setMaxBounds(worldBounds.pad(0.12));
+    if(fit) flyFit(LAND_BOUNDS.pad(0.03));
+  }
+  renderList();
+}
+$("#regSA").addEventListener("click", ()=>setRegion("sa"));
+$("#regCayo").addEventListener("click", ()=>setRegion("cayo"));
+
+document.querySelectorAll("#typeSwitch button").forEach(b=>{
+  b.addEventListener("click", ()=>{
+    typeFilter = b.dataset.type;
+    document.querySelectorAll("#typeSwitch button").forEach(x=>x.classList.toggle("on", x===b));
+    renderList();
+    if(priceColorMode) refreshAllIcons();
+  });
+});
+
+let baseStyle = "dark";
+function setStyle(style){
+  baseStyle = style;
+  document.querySelectorAll("#styleSwitch button").forEach(b=>b.classList.toggle("on", b.dataset.style===style));
+  const c = $("#map");
+  c.classList.toggle("style-dark", style==="dark");
+  if(style==="satellite"){
+    if(map.hasLayer(atlasLayer)) map.removeLayer(atlasLayer);
+    if(!map.hasLayer(satelliteLayer)) satelliteLayer.addTo(map);
+  } else {
+    if(map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
+    if(!map.hasLayer(atlasLayer)) atlasLayer.addTo(map);
+    // atlasLayer doit rester sous les overlays/marques : Leaflet gère l'ordre par pane/ajout
+    atlasLayer.bringToBack && atlasLayer.bringToBack();
+  }
+}
+document.querySelectorAll("#styleSwitch button").forEach(b=>{
+  b.addEventListener("click", ()=>setStyle(b.dataset.style));
+});
+$("#btnZoomIn").addEventListener("click", ()=>map.zoomIn());
+$("#btnZoomOut").addEventListener("click", ()=>map.zoomOut());
+
+/* coordonnées sous le curseur */
+map.on("mousemove", e=>{
+  $("#coordsHud").textContent = `X : ${Math.round(e.latlng.lng)} · Y : ${Math.round(e.latlng.lat)}`;
+});
+
+/* ============================================================
+   GRADES & ACCÈS PAR STATION (joueurs indépendants)
+   - L'admin serveur (mode admin global) peut tout faire.
+   - Un joueur connecté par son pseudo ne peut gérer QUE les stations
+     auxquelles un grade lui a été donné (s.acces), selon les permissions
+     du grade.
+============================================================ */
+function gradeById(id){ return (DATA.grades||[]).find(g=>g.id===id) || null; }
+function stationAccessEntry(s){
+  if(!s || !currentPseudo) return null;
+  return (s.acces||[]).find(a=>pseudoKey(a.pseudo)===pseudoKey(currentPseudo)) || null;
+}
+function accessGrade(s){ const e=stationAccessEntry(s); return e ? gradeById(e.gradeId) : null; }
+function playerGlobalGrade(){
+  if(!currentPseudo) return null;
+  for(const s of DATA.stations){
+    const e=(s.acces||[]).find(a=>pseudoKey(a.pseudo)===pseudoKey(currentPseudo));
+    if(e){ const g=gradeById(e.gradeId); if(g && (g.portee==="toutes" || g.portee==="serveur")) return g; }
+  }
+  return null;
+}
+function canOnStation(s, perm){
+  if(!s) return false;
+  if(adminOn) return true;
+  const g = accessGrade(s) || playerGlobalGrade();
+  if(!g) return false;
+  if(g.portee==="serveur") return true;
+  return (g.permissions||[]).includes(perm);
+}
+function isManagerOf(s){ return !!accessGrade(s) || !!playerGlobalGrade(); }
+function refreshOpenPopup(){
+  DATA.stations.forEach(s=>{ const m=markers[s.id]; if(m && m.isPopupOpen()) m.setPopupContent(popupHTML(s)); });
+}
+function renderPlayerBox(){
+  const inp=$("#playerPseudo"), info=$("#playerInfo"); if(!inp || !info) return;
+  if(document.activeElement!==inp) inp.value = currentPseudo;
+  if(!currentPseudo){ info.innerHTML="Saisis ton pseudo pour retrouver tes stations gérées."; return; }
+  const glob = playerGlobalGrade();
+  if(glob){ info.innerHTML=`Connecté : <b>${esc(currentPseudo)}</b> — 🎖️ grade ${esc(glob.nom)} (${glob.portee==="serveur"?"serveur":"toutes stations"})`; return; }
+  const mine = DATA.stations.filter(s=>stationAccessEntry(s))
+    .map(s=>`${esc(s.nom)} (${esc((accessGrade(s)||{}).nom||"?")})`);
+  info.innerHTML = mine.length
+    ? `Connecté : <b>${esc(currentPseudo)}</b> — 🎖️ ${mine.join(", ")}`
+    : `Connecté : <b>${esc(currentPseudo)}</b> — aucun accès station pour l'instant.`;
+}
+function setCurrentPseudo(p, announce=true){
+  currentPseudo = (p||"").trim();
+  try{ if(currentPseudo) localStorage.setItem(LS_PLAYER_KEY, currentPseudo); else localStorage.removeItem(LS_PLAYER_KEY); }catch(e){}
+  renderPlayerBox(); renderList(); refreshOpenPopup();
+  if(managingStationId) renderStationManager(managingStationId);
+  if(announce) toast(currentPseudo ? `👤 Pseudo enregistré : ${currentPseudo}` : "Pseudo effacé.");
+}
+$("#btnPlayerSet").addEventListener("click", ()=>setCurrentPseudo($("#playerPseudo").value));
+$("#playerPseudo").addEventListener("keydown", e=>{ if(e.key==="Enter") setCurrentPseudo(e.target.value); });
+
+/* ---------- panneau admin : créer des grades & donner des accès ---------- */
+function permLabel(p){ const f=PERMISSIONS.find(x=>x[0]===p); return f ? f[1] : p; }
+function gradeScopeLabel(g){ return g.portee==="serveur" ? "Serveur" : g.portee==="toutes" ? "Toutes stations" : "Station"; }
+function buildPermCheckboxes(){
+  const box=$("#gPerms"); if(!box || box.children.length) return;
+  box.innerHTML = PERMISSIONS.map(([v,l])=>`<label class="perm"><input type="checkbox" value="${v}" ${v==="prix"?"checked":""}> ${esc(l)}</label>`).join("");
+}
+function renderGradesAdmin(){
+  buildPermCheckboxes();
+  const gl=$("#gradesList"); if(!gl) return;
+  gl.innerHTML = (DATA.grades||[]).map(g=>`
+    <div class="grade-card">
+      <div class="grade-top"><b>${esc(g.nom)}</b><span class="sug-badge" style="background:var(--accent)">${gradeScopeLabel(g)}</span>
+      ${g.verrouille ? '<span class="grade-lock">verrouillé</span>' : `<button class="btn danger sm" data-gdel="${g.id}">Supprimer</button>`}</div>
+      <div class="grade-perms">${(g.permissions||[]).map(pp=>`<span>${esc(permLabel(pp))}</span>`).join("") || "<span>Aucune permission</span>"}</div>
+    </div>`).join("");
+  const selS=$("#accStation"), curS=selS.value;
+  selS.innerHTML = DATA.stations.map(s=>`<option value="${s.id}">${esc(s.nom)} — ${esc(s.secteur||s.zone)}</option>`).join("");
+  if(curS && stationById(curS)) selS.value=curS;
+  const selG=$("#accGrade"), curG=selG.value;
+  selG.innerHTML = (DATA.grades||[]).map(g=>`<option value="${g.id}">${esc(g.nom)} (${gradeScopeLabel(g)})</option>`).join("");
+  if(curG && gradeById(curG)) selG.value=curG; else if(gradeById("gerant")) selG.value="gerant";
+  const withAcc = DATA.stations.filter(s=>(s.acces||[]).length);
+  $("#accessList").innerHTML = withAcc.length ? withAcc.map(s=>`
+    <div class="acc-station"><b>${esc(s.nom)}</b>
+    ${s.acces.map((a,i)=>{ const g=gradeById(a.gradeId); return `<div class="acc-row"><span>🔑 ${esc(a.pseudo)} — 🎖️ ${esc(g?g.nom:a.gradeId)}</span><button class="btn danger sm" data-accdel="${s.id}" data-accidx="${i}">Retirer</button></div>`; }).join("")}
+    </div>`).join("")
+    : '<p class="hint">Aucun accès joueur pour le moment.</p>';
+}
+$("#btnCreateGrade").addEventListener("click", ()=>{
+  const nom=$("#gName").value.trim();
+  if(!nom){ toast("Donnez un nom au grade."); $("#gName").focus(); return; }
+  let id=slugGrade(nom); const base=id; let n=2;
+  while(gradeById(id)) id=base+"_"+(n++);
+  const perms=[...document.querySelectorAll("#gPerms input:checked")].map(x=>x.value);
+  DATA.grades.push({id, nom, portee:$("#gPortee").value, permissions:perms});
+  saveLocal(); renderGradesAdmin(); $("#gName").value="";
+  toast(`Grade « ${nom} » créé 🎖️ Pensez à exporter stations.json.`);
+});
+$("#btnAddAccess").addEventListener("click", ()=>{
+  const s=stationById($("#accStation").value);
+  const pseudo=$("#accPseudo").value.trim(), gradeId=$("#accGrade").value;
+  if(!s || !pseudo || !gradeId){ toast("Choisissez une station, un pseudo et un grade."); return; }
+  s.acces = s.acces || [];
+  const ex=s.acces.find(a=>pseudoKey(a.pseudo)===pseudoKey(pseudo));
+  if(ex) ex.gradeId=gradeId; else s.acces.push({pseudo, gradeId});
+  saveLocal(); renderGradesAdmin();
+  if(pseudoKey(pseudo)===pseudoKey(currentPseudo)){ renderPlayerBox(); refreshOpenPopup(); }
+  const g=gradeById(gradeId);
+  toast(`🔑 ${pseudo} a le grade ${g?g.nom:gradeId} sur « ${s.nom} ». Pensez à exporter stations.json !`, 4500);
+});
+$("#gradesSection").addEventListener("click", e=>{
+  const del=e.target.closest("button[data-gdel]");
+  if(del){
+    const g=gradeById(del.dataset.gdel); if(!g || g.verrouille) return;
+    if(!confirm(`Supprimer le grade « ${g.nom} » ? Les accès portant ce grade seront retirés.`)) return;
+    DATA.grades = DATA.grades.filter(x=>x.id!==g.id);
+    DATA.stations.forEach(s=>{ s.acces=(s.acces||[]).filter(a=>a.gradeId!==g.id); });
+    saveLocal(); renderGradesAdmin(); renderPlayerBox(); refreshOpenPopup();
+    toast("Grade supprimé.");
+    return;
+  }
+  const acc=e.target.closest("button[data-accdel]");
+  if(acc){
+    const s=stationById(acc.dataset.accdel); if(!s) return;
+    const a=(s.acces||[])[+acc.dataset.accidx]; if(!a) return;
+    if(!confirm(`Retirer l'accès de ${a.pseudo} sur « ${s.nom} » ?`)) return;
+    s.acces.splice(+acc.dataset.accidx,1);
+    saveLocal(); renderGradesAdmin(); renderPlayerBox(); refreshOpenPopup();
+    toast("Accès retiré.");
+  }
+});
+
+/* ---------- tiroir « Ma station » (accès limité à UNE station) ---------- */
+let managingStationId = null;
+function openStationManager(id){
+  const s=stationById(id); if(!s) return;
+  managingStationId=id;
+  if(adminOn) setAdmin(false);
+  setSuggestOpen(false);
+  map.closePopup();
+  renderStationManager(id);
+  $("#stationDrawer").classList.add("open");
+}
+function closeStationManager(){
+  managingStationId=null;
+  const d=$("#stationDrawer"); if(d) d.classList.remove("open");
+}
+$("#btnCloseStation").addEventListener("click", closeStationManager);
+function renderStationManager(id){
+  const s=stationById(id), body=$("#stationManagerBody"), sub=$("#stSub");
+  if(!s || !body){ closeStationManager(); return; }
+  const g = accessGrade(s) || playerGlobalGrade();
+  const canPrix=canOnStation(s,"prix"), canDep=canOnStation(s,"deplacer"),
+        canSup=canOnStation(s,"supprimer"), canSug=canOnStation(s,"suggestions"),
+        canAcc=canOnStation(s,"acces");
+  sub.innerHTML = `${esc(s.nom)}<br>🎖️ ${esc(g?g.nom:"—")} · 👤 ${esc(currentPseudo||"—")}`;
+  const secs=[];
+  if(canPrix){
+    secs.push(`<section class="adm-sec"><h3>💲 Prix de ma station</h3>
+      ${isEV(s) ? evPricesHTML(s) : essPricesHTML(s)}
+      <div class="btnrow" style="margin-top:9px"><button class="btn primary" id="btnSaveStationPrices">💾 Enregistrer les prix</button></div>
+      <p class="hint">Ces prix ne s'appliquent qu'à ta station. Pense à exporter stations.json (mode admin) pour les publier.</p></section>`);
+  } else {
+    secs.push(`<section class="adm-sec"><h3>💲 Prix</h3><p class="hint">Ton grade ne permet pas de modifier les prix directement. Tu peux toujours suggérer un nouveau tarif avec le bouton 💡 de la fiche de la station.</p></section>`);
+  }
+  if(canDep || canSup){
+    let btns="";
+    if(canDep) btns+=`<button class="btn" id="btnStationMove">📍 Déplacer la station</button>`;
+    if(canSup) btns+=`<button class="btn danger" id="btnStationDelete">Supprimer</button>`;
+    secs.push(`<section class="adm-sec"><h3>⚙️ Station</h3><div class="btnrow">${btns}</div></section>`);
+  }
+  if(canSug){
+    const pend=suggestions.filter(x=>x.status==="en_attente" && x.kind==="modif" && x.stationId===s.id);
+    secs.push(`<section class="adm-sec"><h3>📥 Suggestions pour cette station (${pend.length})</h3>
+      ${pend.length ? pend.map(x=>sugCardHTML(x,true)).join("") : '<p class="hint">Aucune suggestion de prix en attente pour cette station.</p>'}</section>`);
+  }
+  if(canAcc){
+    const gradeOpts=(DATA.grades||[]).filter(x=>x.portee==="station")
+      .map(x=>`<option value="${x.id}">${esc(x.nom)}</option>`).join("");
+    secs.push(`<section class="adm-sec"><h3>🔑 Accès à cette station</h3>
+      ${(s.acces||[]).map((a,i)=>{ const ag=gradeById(a.gradeId); return `<div class="acc-row"><span>${esc(a.pseudo)} — 🎖️ ${esc(ag?ag.nom:a.gradeId)}</span><button class="btn danger sm" data-staccdel="${i}">Retirer</button></div>`; }).join("") || '<p class="hint">Aucun joueur n’a encore accès à cette station.</p>'}
+      <div class="grid2" style="margin-top:8px">
+        <div class="field"><label>Pseudo du joueur</label><input id="stNewPseudo" type="text" placeholder="ex : Lina"></div>
+        <div class="field"><label>Grade (cette station)</label><select id="stNewGrade">${gradeOpts}</select></div>
+      </div>
+      <button class="btn primary full" id="btnStationAddAccess">🔑 Donner l’accès</button></section>`);
+  }
+  body.innerHTML = secs.join("");
+}
+$("#stationManagerBody").addEventListener("click", e=>{
+  const id=managingStationId, s=stationById(id); if(!s) return;
+  const sactBtn=e.target.closest("button[data-sact]");
+  if(sactBtn){
+    const card=sactBtn.closest(".sug-card");
+    const sug=card ? suggestions.find(x=>x.id===card.dataset.sug) : null;
+    if(!sug) return;
+    if(sactBtn.dataset.sact==="reject"){
+      sug.status="refusee"; patchRemoteSuggestion(sug); saveSuggestions(); renderMySuggestions(); renderAdminSuggestions();
+      toast("Suggestion refusée."); renderStationManager(id);
+    }
+    if(sactBtn.dataset.sact==="accept"){ acceptSuggestion(sug); renderStationManager(id); }
+    return;
+  }
+  if(e.target.closest("#btnSaveStationPrices")){
+    if(!canOnStation(s,"prix")){ toast("Ton grade ne permet pas de modifier les prix."); return; }
+    const prix={};
+    document.querySelectorAll("#stationManagerBody input[data-f]").forEach(inp=>{ prix[inp.dataset.f]=numOrNull(inp.value); });
+    const prim = isEV(s) ? prix.kwh : prix.essence;
+    if(typeof prim!=="number" || prim<0){ toast("Indique un prix valide pour l’essence / la recharge."); return; }
+    Object.keys(prix).forEach(k=>{ if(prix[k]!==null && prix[k]<0) prix[k]=null; });
+    updateStation(id,{prix});
+    renderStationManager(id); renderPlayerBox();
+    toast(`💾 Prix de « ${s.nom} » mis à jour. Pensez à exporter stations.json !`, 4500);
+    return;
+  }
+  if(e.target.closest("#btnStationMove")){
+    if(!canOnStation(s,"deplacer")){ toast("Ton grade ne permet pas de déplacer la station."); return; }
+    closeStationManager(); startMove(id); return;
+  }
+  if(e.target.closest("#btnStationDelete")){
+    if(!canOnStation(s,"supprimer")){ toast("Ton grade ne permet pas de supprimer la station."); return; }
+    closeStationManager(); deleteStation(id); return;
+  }
+  const accDel=e.target.closest("button[data-staccdel]");
+  if(accDel){
+    if(!canOnStation(s,"acces")){ toast("Ton grade ne permet pas de gérer les accès."); return; }
+    const a=(s.acces||[])[+accDel.dataset.staccdel]; if(!a) return;
+    if(!confirm(`Retirer l'accès de ${a.pseudo} sur « ${s.nom} » ?`)) return;
+    s.acces.splice(+accDel.dataset.staccdel,1);
+    saveLocal(); renderStationManager(id); renderGradesAdmin(); renderPlayerBox();
+    toast("Accès retiré.");
+    return;
+  }
+  if(e.target.closest("#btnStationAddAccess")){
+    if(!canOnStation(s,"acces")){ toast("Ton grade ne permet pas de gérer les accès."); return; }
+    const pseudo=$("#stNewPseudo").value.trim(), gradeId=$("#stNewGrade").value;
+    if(!pseudo){ toast("Indique le pseudo du joueur."); $("#stNewPseudo").focus(); return; }
+    s.acces = s.acces || [];
+    const ex=s.acces.find(a=>pseudoKey(a.pseudo)===pseudoKey(pseudo));
+    if(ex) ex.gradeId=gradeId; else s.acces.push({pseudo, gradeId});
+    saveLocal(); renderStationManager(id); renderGradesAdmin();
+    if(pseudoKey(pseudo)===pseudoKey(currentPseudo)) renderPlayerBox();
+    toast(`🔑 Accès donné à ${pseudo} sur « ${s.nom} ».`);
+  }
+});
+
+/* ============================================================
+   MODE ADMIN
+============================================================ */
+function setAdmin(on){
+  adminOn = on;
+  $("#btnAdmin").classList.toggle("on", on);
+  $("#adminDrawer").classList.toggle("open", on);
+  $("#btnAdmin").innerHTML = (on ? "✓ Mode admin actif" : "⚙ Mode admin") + ' <span class="dirty-dot"></span>';
+  if(on){ closeStationManager(); renderAdmin(); renderAdminSuggestions(); renderGradesAdmin(); refreshSaveStatus(); syncRemoteSuggestions(); }
+  // rafraîchir les popups pour les actions admin
+  DATA.stations.forEach(s=>{ const m=markers[s.id]; if(m && m.isPopupOpen()) m.setPopupContent(popupHTML(s)); });
+}
+$("#btnAdmin").addEventListener("click", ()=>{
+  if(!adminOn && ADMIN_PIN){
+    const pin = prompt("Code admin :");
+    if(pin !== ADMIN_PIN){ if(pin!==null) toast("Code incorrect."); return; }
+  }
+  if(!adminOn && SUGGESTIONS_API && !apiToken()){
+    const tok = prompt("Token API admin (backend suggestions) :");
+    if(tok===null) return;
+    if(tok.trim()){ try{ localStorage.setItem(LS_API_TOKEN_KEY, tok.trim()); }catch(e){} }
+  }
+  setAdmin(!adminOn);
+});
+$("#btnCloseAdmin").addEventListener("click", ()=>setAdmin(false));
+$("#btnMenu").addEventListener("click", ()=>$("#leftPanel").classList.toggle("collapsed"));
+if(window.innerWidth <= 840) $("#leftPanel").classList.add("collapsed");
+
+function updateStation(id, patch, opts={}){
+  const s = stationById(id); if(!s) return;
+  Object.assign(s, patch);
+  if(patch.prix) s.prix = Object.assign({}, s.prix, patch.prix);
+  saveLocal();
+  refreshMarker(s);
+  renderList();
+  if(!opts.skipAdmin) renderAdmin(false);
+  $("#footUpdated").textContent = "modifié à l'instant";
+}
+function fillMarqueSelect(sel, current){
+  sel.innerHTML = MARQUES.map(b=>`<option ${b===current?"selected":""}>${b}</option>`).join("");
+}
+function essPricesHTML(s){
+  return `<div class="prices">
+        <div><label>Essence $/L</label><input data-f="essence" type="number" step="0.01" min="0" value="${s.prix.essence??""}" placeholder="—"></div>
+        <div><label>Diesel $/L</label><input data-f="diesel" type="number" step="0.01" min="0" value="${s.prix.diesel??""}" placeholder="—"></div>
+        <div><label>GPL $/L</label><input data-f="gpl" type="number" step="0.01" min="0" value="${s.prix.gpl??""}" placeholder="—"></div>
+      </div>`;
+}
+function evPricesHTML(s){
+  return `<div class="prices" style="grid-template-columns:1fr">
+        <div><label>⚡ Recharge $/kWh</label><input data-f="kwh" type="number" step="0.01" min="0" value="${s.prix.kwh??""}" placeholder="—"></div>
+      </div>`;
+}
+function renderAdmin(rebuildScope=true){
+  const q = ($("#admSearch").value||"").toLowerCase();
+  const list = DATA.stations.filter(s=>`${s.nom} ${s.marque} ${s.secteur} ${s.zone}`.toLowerCase().includes(q));
+  $("#admCount").textContent = DATA.stations.length;
+  $("#adminList").innerHTML = list.map(s=>`
+    <div class="adm-station" data-id="${s.id}">
+      <div class="r1">
+        <input class="nm" data-f="nom" value="${esc(s.nom)}">
+        <span class="sug-badge" style="background:${isEV(s)?EV_COLOR:(MARQUE_COLORS[s.marque]||"#666")};flex:none">${isEV(s)?"⚡ EV":"⛽ Ess."}</span>
+        <span class="cd">${Math.round(s.x)}, ${Math.round(s.y)}</span>
+        ${(s.acces&&s.acces.length) ? `<span class="sug-badge" style="background:var(--accent)" title="Joueurs ayant accès à cette station">🎖️ ${s.acces.length}</span>` : ""}
+      </div>
+      <div class="r2">
+        <select data-f="marque">${MARQUES.map(b=>`<option ${b===s.marque?"selected":""}>${b}</option>`).join("")}</select>
+        <select data-f="zone">${ZONES.map(z=>`<option ${z===s.zone?"selected":""}>${z}</option>`).join("")}</select>
+      </div>
+      ${isEV(s) ? evPricesHTML(s) : essPricesHTML(s)}
+      <div class="r3">
+        <button class="btn" data-act="locate">◎ Voir</button>
+        <button class="btn" data-act="move">📍 Déplacer</button>
+        <button class="btn danger" data-act="del">Supprimer</button>
+      </div>
+    </div>`).join("") || '<p class="hint">Aucune station.</p>';
+  if(rebuildScope) buildScopeOptions();
+}
+function buildScopeOptions(){
+  const type = $("#gScope").value, wrap = $("#gScopeValWrap"), sel = $("#gScopeVal");
+  if(type==="all"){ wrap.style.display="none"; return; }
+  wrap.style.display="block";
+  $("#gScopeValLab").textContent = type==="brand" ? "Marque" : "Zone";
+  const vals = type==="brand"
+    ? [...new Set(DATA.stations.map(s=>s.marque))]
+    : ZONES.filter(z=>DATA.stations.some(s=>s.zone===z));
+  sel.innerHTML = vals.map(v=>`<option>${esc(v)}</option>`).join("");
+}
+$("#gScope").addEventListener("change", buildScopeOptions);
+$("#btnGlobalPrice").addEventListener("click", ()=>{
+  const fuel = $("#gFuel").value;
+  const val = numOrNull($("#gPrice").value);
+  if(val===null || val<0){ toast("Saisissez un prix valide (ex : 4.59)."); return; }
+  let targets = DATA.stations;
+  const type = $("#gScope").value, v = $("#gScopeVal").value;
+  if(type==="brand") targets = targets.filter(s=>s.marque===v);
+  if(type==="zone") targets = targets.filter(s=>s.zone===v);
+  targets = targets.filter(s => fuel==="kwh" ? isEV(s) : !isEV(s));
+  if(!targets.length){ toast("Aucune station dans ce périmètre."); return; }
+  if(!confirm(`Appliquer ${fmt$(val)} /L (${fuel}) à ${targets.length} station(s) ?`)) return;
+  targets.forEach(s=>{ s.prix[fuel]=val; refreshMarker(s); });
+  saveLocal(); renderList(); renderAdmin(false);
+  renderChips();
+  toast(`Prix appliqué à ${targets.length} station(s) : ${fmt$(val)} ${fuel==="kwh"?"/kWh":"/L"}. N'oubliez pas d'exporter stations.json !`, 4500);
+});
+$("#admSearch").addEventListener("input", ()=>renderAdmin(false));
+
+// délégations admin (inputs + boutons)
+$("#adminList").addEventListener("change", e=>{
+  const row = e.target.closest(".adm-station"); if(!row) return;
+  const s = stationById(row.dataset.id); if(!s) return;
+  const f = e.target.dataset.f; if(!f) return;
+  if(f==="nom") updateStation(s.id, {nom:e.target.value.trim()||s.nom});
+  else if(f==="marque"){ updateStation(s.id,{marque:e.target.value}); renderChips(); }
+  else if(f==="zone"){
+    updateStation(s.id,{zone:e.target.value});
+    const m = markers[s.id];
+    if(m){ (isCayo(s)?saGroup:cayoGroup).removeLayer(m); (isCayo(s)?cayoGroup:saGroup).addLayer(m); }
+    renderList();
+  }
+  else if(["essence","diesel","gpl"].includes(f)){
+    updateStation(s.id, {prix:{[f]:numOrNull(e.target.value)}});
+    if(priceColorMode) refreshAllIcons();
+  }
+});
+$("#adminList").addEventListener("click", e=>{
+  const btn = e.target.closest("button[data-act]"); if(!btn) return;
+  const id = btn.closest(".adm-station").dataset.id;
+  adminAction(btn.dataset.act, id);
+});
+
+// actions depuis la popup de la carte
+$("#map").addEventListener("click", e=>{
+  const btn = e.target.closest && e.target.closest("button[data-act]");
+  if(!btn || !btn.closest(".pop")) return;
+  adminAction(btn.dataset.act, btn.dataset.id);
+});
+function adminAction(act, id){
+  const s = stationById(id); if(!s) return;
+  if(act==="locate"){ selectStation(id,true); }
+  if(act==="suggest"){ suggestPriceFor(id); }
+  if(act==="manage"){ openStationManager(id); }
+  if(act==="del"){
+    if(!adminOn && !canOnStation(s,"supprimer")){ toast("Ton grade ne permet pas de supprimer cette station."); return; }
+    deleteStation(id);
+  }
+  if(act==="move"){
+    if(!adminOn && !canOnStation(s,"deplacer")){ toast("Ton grade ne permet pas de déplacer cette station."); return; }
+    startMove(id);
+  }
+  if(act==="edit"){
+    if(!adminOn){ openStationManager(id); return; }
+    setAdmin(true);
+    $("#admSearch").value = s.nom; renderAdmin(false);
+    const row = document.querySelector(`.adm-station[data-id="${CSS.escape(id)}"]`);
+    if(row){ row.scrollIntoView({behavior:"smooth",block:"center"}); row.style.borderColor="var(--accent)";
+      setTimeout(()=>row.style.borderColor="",1600); }
+  }
+}
+function deleteStation(id){
+  const s = stationById(id); if(!s) return;
+  if(!confirm(`Supprimer la station « ${s.nom} » de la carte ?`)) return;
+  const m = markers[id];
+  if(m){ (isCayo(s)?cayoGroup:saGroup).removeLayer(m); delete markers[id]; }
+  DATA.stations = DATA.stations.filter(x=>x.id!==id);
+  saveLocal(); renderList(); renderAdmin(false); renderChips();
+  toast(`Station « ${s.nom} » supprimée (pensez à exporter).`);
+}
+
+/* ---------- ajout / déplacement sur la carte ---------- */
+function setPlacing(on, label){
+  $("#placeBanner").classList.toggle("show", on);
+  $("#map").classList.toggle("placing", on);
+  if(label) $("#placeBanner").textContent = label;
+}
+$("#placeBanner").addEventListener("click", cancelPlacing);
+function cancelPlacing(){
+  pendingAdd = null; pendingMoveId = null; pendingSuggest = false;
+  setPlacing(false);
+  $("#addForm").style.display = "none";
+  if(suggestPreview){ map.removeLayer(suggestPreview); suggestPreview=null; }
+}
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") cancelPlacing(); });
+$("#btnAddStation").addEventListener("click", ()=>{
+  pendingMoveId = null;
+  pendingAdd = true; // armé : le prochain clic sur la carte fixe les coordonnées
+  setPlacing(true, "📍 Cliquez sur la carte pour placer la nouvelle station… (Échap pour annuler)");
+  toast("Mode placement : cliquez à l'endroit exact de la station.");
+});
+map.on("click", e=>{
+  if(pendingMoveId){
+    const s = stationById(pendingMoveId);
+    if(s){
+      s.x = Math.round(e.latlng.lng*100)/100;
+      s.y = Math.round(e.latlng.lat*100)/100;
+      saveLocal(); refreshMarker(s); renderList(); renderAdmin(false);
+      if(priceColorMode) refreshAllIcons();
+      toast(`« ${s.nom} » déplacée en X ${Math.round(s.x)} · Y ${Math.round(s.y)}`);
+      map.flyTo(toLL(s), Math.max(map.getZoom(),5), {duration:.6});
+      setTimeout(()=>{ const m2=markers[s.id]; if(m2) m2.openPopup(); }, 700);
+    }
+    pendingMoveId = null; setPlacing(false);
+    return;
+  }
+  if(pendingSuggest){
+    pendingSuggest = false; setPlacing(false);
+    setSuggestPlacement(e.latlng.lng, e.latlng.lat, region);
+    toast("Emplacement de la suggestion enregistré ✓");
+    return;
+  }
+  if(pendingAdd !== null){
+    pendingAdd = { x: Math.round(e.latlng.lng*100)/100, y: Math.round(e.latlng.lat*100)/100 };
+    $("#aCoords").value = `X ${pendingAdd.x} · Y ${pendingAdd.y}`;
+    $("#addForm").style.display = "block";
+    fillMarqueSelect($("#aMarque"), "RON");
+    $("#aZone").value = region==="cayo" ? "Cayo Perico" : "Los Santos";
+    $("#aZoneEV").value = $("#aZone").value;
+    setPlacing(false);
+    $("#addSection").scrollIntoView({behavior:"smooth"});
+    $("#aNom").focus();
+  }
+});
+function startMove(id){
+  const s = stationById(id); if(!s) return;
+  map.closePopup();
+  if(isCayo(s) && region!=="cayo") setRegion("cayo");
+  if(!isCayo(s) && region!=="sa") setRegion("sa");
+  pendingAdd = null; pendingMoveId = id;
+  setPlacing(true, `📍 Cliquez sur la carte pour déplacer « ${s.nom} »… (Échap pour annuler)`);
+  if(window.innerWidth<=840 && adminOn) setAdmin(true); // en accès limité, pas de tiroir admin global
+}
+$("#aType").addEventListener("change", e=>{
+  const ev = e.target.value==="electrique";
+  $("#aMarqueWrap").style.display = ev ? "none" : "grid";
+  $("#aZoneWrapEV").style.display = ev ? "block" : "none";
+  $("#aPrixEssence").style.display = ev ? "none" : "grid";
+  $("#aPrixEV").style.display = ev ? "grid" : "none";
+});
+$("#btnConfirmAdd").addEventListener("click", ()=>{
+  if(!pendingAdd){ toast("Placez d'abord la station sur la carte."); return; }
+  const nom = $("#aNom").value.trim();
+  if(!nom){ toast("Donnez un nom à la station."); $("#aNom").focus(); return; }
+  const ev = $("#aType").value==="electrique";
+  const zone = ev ? $("#aZoneEV").value : $("#aZone").value;
+  const s = normalizeStation({
+    id: "custom_" + Date.now(),
+    nom,
+    marque: ev ? "Recharge EV" : $("#aMarque").value,
+    secteur: $("#aSecteur").value.trim() || zone,
+    zone,
+    x: pendingAdd.x, y: pendingAdd.y, z: 0,
+    type: ev ? "electrique" : "essence",
+    prix: ev
+      ? { essence:null, diesel:null, gpl:null, kwh:numOrNull($("#aPrixKwh").value) }
+      : { essence:numOrNull($("#aPrixE").value), diesel:numOrNull($("#aPrixD").value), gpl:numOrNull($("#aPrixG").value), kwh:null },
+    note: ev ? $("#aPuissance").value.trim() : ""
+  });
+  DATA.stations.push(s);
+  createMarker(s);
+  saveLocal(); renderList(); renderAdmin(false); renderChips();
+  pendingAdd = null;
+  $("#addForm").style.display="none"; $("#aNom").value=""; $("#aSecteur").value="";
+  $("#aPrixE").value=""; $("#aPrixD").value=""; $("#aPrixG").value="";
+  toast(`Station « ${s.nom} » ajoutée. Pensez à exporter stations.json !`, 4500);
+  selectStation(s.id, true);
+});
+$("#btnCancelAdd").addEventListener("click", cancelPlacing);
+
+/* ---------- export / import / reset ---------- */
+$("#btnExport").addEventListener("click", ()=>{
+  const blob = new Blob([payloadJSON(true)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "stations.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  fileStationsJSON = payloadJSON();
+  refreshSaveStatus();
+  toast("stations.json exporté : remplacez l'ancien fichier sur votre hébergement.");
+});
+$("#btnImport").addEventListener("click", ()=>$("#importFile").click());
+$("#importFile").addEventListener("change", e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = ()=>{
+    try{
+      const parsed = JSON.parse(rd.result);
+      const arr = Array.isArray(parsed) ? parsed : parsed.stations;
+      if(!Array.isArray(arr) || !arr.length) throw new Error("format");
+      arr.forEach(s=>{
+        if(!s.id || !s.nom || typeof s.x!=="number" || typeof s.y!=="number") throw new Error("station invalide");
+        s.marque = s.marque || "Autre"; s.zone = s.zone || "Los Santos";
+        normalizeStation(s);
+      });
+      if(!confirm(`Importer ${arr.length} station(s) ? Les prix actuels (non exportés) seront remplacés.`)) return;
+      if(parsed && !Array.isArray(parsed) && Array.isArray(parsed.grades)) DATA.grades = normalizeGrades(parsed.grades);
+      // retirer les marqueurs existants
+      Object.values(markers).forEach(m=>{ saGroup.removeLayer(m); cayoGroup.removeLayer(m); });
+      for(const k in markers) delete markers[k];
+      DATA.stations = arr;
+      DATA.stations.forEach(createMarker);
+      fileStationsJSON = payloadJSON();
+      saveLocal(); renderList(); renderAdmin(false); renderChips();
+      setRegion(region, false);
+      toast("stations.json importé avec succès.");
+    }catch(err){ toast("Fichier invalide : il faut un export stations.json."); }
+  };
+  rd.readAsText(f);
+  e.target.value = "";
+});
+$("#btnReset").addEventListener("click", ()=>{
+  if(!confirm("Réinitialiser toutes les stations et les prix par défaut (le contenu de stations.json chargé au démarrage) ? Vos modifications locales seront perdues.")) return;
+  clearLocal();
+  location.reload();
+});
+
+/* ============================================================
+   SUGGESTIONS DES JOUEURS (ajout / modification de prix)
+============================================================ */
+function loadSuggestions(){
+  try{
+    const r = localStorage.getItem(LS_SUG_KEY);
+    suggestions = r ? JSON.parse(r) : [];
+    if(!Array.isArray(suggestions)) suggestions = [];
+  }catch(e){ suggestions = []; }
+}
+function saveSuggestions(){ try{ localStorage.setItem(LS_SUG_KEY, JSON.stringify(suggestions)); }catch(e){} }
+function regionOfXY(x,y){ return (x>=4100 && x<=6300 && y>=-6178 && y<=-4222) ? "cayo" : "sa"; }
+function zoneOfXY(x,y,reg){ if(reg==="cayo") return "Cayo Perico"; return y>=1500 ? "Blaine County" : "Los Santos"; }
+function proposeSecteur(x,y,reg){
+  let best=null, bd=Infinity;
+  for(const s of DATA.stations){
+    if(isCayo(s) !== (reg==="cayo")) continue;
+    const d = (s.x-x)*(s.x-x) + (s.y-y)*(s.y-y);
+    if(d<bd){ bd=d; best=s; }
+  }
+  if(best && Math.sqrt(bd) <= 2000) return "Près de " + best.secteur;
+  return reg==="cayo" ? "Cayo Perico" : zoneOfXY(x,y,reg);
+}
+function proposeNom(typeVal){
+  const sec = ($("#sugSecteur").value||"").trim().replace(/^Près de /,"");
+  if(typeVal==="electrique") return sec ? `Borne EV — ${sec}` : "Borne de recharge EV";
+  return sec ? `${typeVal} — ${sec}` : `Station ${typeVal}`;
+}
+function setSuggestPlacement(x,y,reg){
+  suggestData = { x:Math.round(x*100)/100, y:Math.round(y*100)/100, region:reg };
+  $("#sugCoordsTxt").textContent = `📍 X ${suggestData.x} · Y ${suggestData.y} — ${reg==="cayo" ? "Cayo Perico" : "San Andreas"}`;
+  $("#sugX").value = suggestData.x; $("#sugY").value = suggestData.y;
+  if($("#sugSecteur").dataset.auto==="1" || !$("#sugSecteur").value.trim()){
+    $("#sugSecteur").value = proposeSecteur(suggestData.x, suggestData.y, reg);
+    $("#sugSecteur").dataset.auto = "1";
+  }
+  if($("#sugNom").dataset.auto==="1" || !$("#sugNom").value.trim()){
+    $("#sugNom").value = proposeNom($("#sugType").value);
+    $("#sugNom").dataset.auto = "1";
+  }
+  if(suggestPreview){ map.removeLayer(suggestPreview); suggestPreview=null; }
+  const ev = $("#sugType").value==="electrique";
+  suggestPreview = L.marker(L.latLng(suggestData.y, suggestData.x), {
+    icon: L.divIcon({ className:"station-marker", html:`<div class="pin"><div class="pin-icon ${ev?"ev":""}" style="background:${ev?EV_COLOR:"#7e5bd6"};opacity:.8">${ev?BOLT_SVG:PUMP_SVG}</div></div>`, iconSize:[38,36], iconAnchor:[19,18] }),
+    interactive:false
+  }).addTo(map);
+}
+function suggestPriceFor(id){
+  const s = stationById(id); if(!s) return;
+  setSuggestOpen(true);            // reconstruit la liste des stations et ferme le mode admin
+  setSugMode("modif");
+  $("#sugStation").value = id;
+  onSugStationChange();            // carburants + prix actuels + unité ($/L ou $/kWh)
+  $("#sugPrice").value = "";
+  map.closePopup();
+  setTimeout(()=>{ $("#sugPrice").focus({preventScroll:true}); }, 380);
+  toast(`💡 Nouveau prix pour « ${s.nom} » : indiquez le tarif proposé.`);
+}
+function setSuggestOpen(on){
+  if(on && adminOn) setAdmin(false);
+  $("#suggestDrawer").classList.toggle("open", on);
+  $("#btnSuggest").classList.toggle("on", on);
+  if(on){ const sp=$("#sugPseudo"); if(sp && !sp.value.trim() && currentPseudo) sp.value=currentPseudo; buildSugStationSelect(); renderMySuggestions(); }
+}
+$("#btnSuggest").addEventListener("click", ()=>setSuggestOpen(!$("#suggestDrawer").classList.contains("open")));
+$("#btnCloseSuggest").addEventListener("click", ()=>{ setSuggestOpen(false); cancelPlacing(); });
+
+function setSugMode(m){
+  sugMode = m;
+  $("#sugModeAdd").classList.toggle("on", m==="ajout");
+  $("#sugModeModif").classList.toggle("on", m==="modif");
+  $("#sugAddFields").style.display = m==="ajout" ? "block" : "none";
+  $("#sugModifFields").style.display = m==="modif" ? "block" : "none";
+  updateSugPriceLabel();
+}
+$("#sugModeAdd").addEventListener("click", ()=>setSugMode("ajout"));
+$("#sugModeModif").addEventListener("click", ()=>setSugMode("modif"));
+
+function updateSugPriceLabel(){
+  let unit = "$ / litre";
+  if(sugMode==="modif"){
+    const s = stationById($("#sugStation").value);
+    if(s && isEV(s)) unit = "$ / kWh";
+  } else if($("#sugType").value==="electrique") unit = "$ / kWh";
+  $("#sugPriceLab").textContent = `Prix proposé (${unit}) *`;
+}
+function buildSugStationSelect(){
+  const sel = $("#sugStation"); const cur = sel.value;
+  const ess = DATA.stations.filter(s=>!isEV(s)).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
+  const evs = DATA.stations.filter(isEV).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
+  sel.innerHTML =
+    `<optgroup label="⛽ Stations essence">${ess.map(s=>`<option value="${s.id}">${esc(s.nom)} — ${esc(s.secteur||s.zone)}</option>`).join("")}</optgroup>` +
+    (evs.length ? `<optgroup label="⚡ Bornes de recharge">${evs.map(s=>`<option value="${s.id}">${esc(s.nom)} — ${esc(s.secteur||s.zone)}</option>`).join("")}</optgroup>` : "");
+  if(cur && stationById(cur)) sel.value = cur;
+  onSugStationChange();
+}
+function onSugStationChange(){
+  const s = stationById($("#sugStation").value);
+  const fuelSel = $("#sugFuel");
+  if(!s){ $("#sugCurrent").innerHTML=""; fuelSel.innerHTML=""; return; }
+  if(isEV(s)){
+    fuelSel.innerHTML = `<option value="kwh">Recharge électrique (kWh)</option>`;
+    $("#sugCurrent").innerHTML = `Prix actuel : <b style="color:var(--accent2)">${fmt$(s.prix.kwh)} $/kWh</b>`;
+  } else {
+    fuelSel.innerHTML = [["essence","Essence"],["diesel","Diesel"],["gpl","GPL"]].map(([v,l])=>`<option value="${v}">${l}</option>`).join("");
+    $("#sugCurrent").innerHTML = `Prix actuels : essence <b style="color:var(--accent2)">${fmt$(s.prix.essence)}</b> · diesel <b style="color:var(--accent2)">${fmt$(s.prix.diesel)}</b> · GPL <b style="color:var(--accent2)">${fmt$(s.prix.gpl)}</b> ($/L)`;
+  }
+  updateSugPriceLabel();
+}
+$("#sugStation").addEventListener("change", onSugStationChange);
+$("#sugType").addEventListener("change", e=>{
+  updateSugPriceLabel();
+  if(suggestData) setSuggestPlacement(suggestData.x, suggestData.y, suggestData.region);
+});
+$("#sugSecteur").addEventListener("input", e=>{ e.target.dataset.auto=""; });
+$("#sugNom").addEventListener("input", e=>{ e.target.dataset.auto=""; });
+
+$("#btnSugPlace").addEventListener("click", ()=>{
+  pendingAdd = null; pendingMoveId = null; pendingSuggest = true;
+  setPlacing(true, "📍 Cliquez sur la carte pour placer l'emplacement proposé… (Échap pour annuler)");
+});
+$("#btnSugUseCoords").addEventListener("click", ()=>{
+  const x = numOrNull($("#sugX").value), y = numOrNull($("#sugY").value);
+  if(x===null || y===null){ toast("Saisissez les coordonnées X et Y (ou placez directement sur la carte)."); return; }
+  const reg = regionOfXY(x,y);
+  if(reg!==region) setRegion(reg, false);
+  setSuggestPlacement(x,y,reg);
+  map.flyTo(L.latLng(y,x), Math.max(map.getZoom(),5), {duration:.7});
+  toast("Emplacement enregistré à partir des coordonnées ✓");
+});
+
+function suggestionText(sug){
+  const L2 = [`📩 Suggestion Flashback FA — ${sug.kind==="ajout" ? "AJOUT" : "MODIFICATION DE PRIX"}`];
+  if(sug.pseudo) L2.push(`Joueur : ${sug.pseudo}`);
+  if(sug.kind==="ajout"){
+    L2.push(`Type : ${sug.type==="electrique" ? "⚡ Borne de recharge électrique" : "⛽ Station essence — "+sug.marque}`);
+    L2.push(`Nom proposé : ${sug.nom}`);
+    L2.push(`Secteur : ${sug.secteur}`);
+    L2.push(`Prix proposé : ${sug.newPrice} $ ${sug.type==="electrique" ? "/kWh" : "/L"}`);
+    L2.push(`Coordonnées : X ${sug.x} · Y ${sug.y} (${sug.zone})`);
+  } else {
+    L2.push(`Station : ${sug.stationNom} (${sug.stationId})`);
+    L2.push(`Carburant : ${sug.fuel}`);
+    L2.push(`Prix proposé : ${sug.oldPrice ?? "—"} → ${sug.newPrice} $`);
+  }
+  if(sug.motif) L2.push(`Motif : ${sug.motif}`);
+  L2.push(`Référence : ${sug.id}`);
+  return L2.join("\n");
+}
+function apiToken(){
+  try{ return ADMIN_API_TOKEN || localStorage.getItem(LS_API_TOKEN_KEY) || ""; }catch(e){ return ADMIN_API_TOKEN || ""; }
+}
+async function postSuggestionRemote(sug){
+  if(!SUGGESTIONS_API) return false;
+  try{
+    const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"")+"/suggestions", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({suggestion:sug})});
+    return r.ok;
+  }catch(e){ return false; }
+}
+async function syncRemoteSuggestions(){
+  if(!SUGGESTIONS_API || !adminOn) return;
+  const tok = apiToken();
+  if(!tok){ toast("Token API manquant pour récupérer les suggestions distantes."); return; }
+  try{
+    const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"")+"/suggestions", {headers:{"x-admin-token":tok}});
+    if(!r.ok) throw new Error("http "+r.status);
+    const data = await r.json();
+    const arr = Array.isArray(data) ? data : (data.suggestions || []);
+    let added = 0;
+    arr.forEach(remote=>{
+      if(!remote || !remote.id) return;
+      remote.remote = true;
+      const i = suggestions.findIndex(x=>x.id===remote.id);
+      if(i<0){ suggestions.unshift(remote); added++; }
+      else suggestions[i] = Object.assign({}, suggestions[i], remote);
+    });
+    if(added) saveSuggestions();
+    renderAdminSuggestions(); renderMySuggestions();
+    if(managingStationId) renderStationManager(managingStationId);
+    if(added) toast(`📥 ${added} suggestion(s) distante(s) récupérée(s).`);
+  }catch(e){ toast("Backend suggestions injoignable (URL ou token)."); }
+}
+function patchRemoteSuggestion(sug){
+  if(!SUGGESTIONS_API || !sug || !sug.remote) return;
+  const tok = apiToken(); if(!tok) return;
+  const base = SUGGESTIONS_API.replace(/\/$/,"");
+  // Netlify Functions : l'id passe en paramètre ?id=… (les autres backends : /suggestions/:id)
+  const url = base.includes(".netlify/functions")
+    ? base+"/suggestions?id="+encodeURIComponent(sug.id)
+    : base+"/suggestions/"+encodeURIComponent(sug.id);
+  fetch(url, {
+    method:"PATCH", headers:{"Content-Type":"application/json", "x-admin-token":tok},
+    body:JSON.stringify({status:sug.status})
+  }).catch(()=>{});
+}
+$("#btnSubmitSuggest").addEventListener("click", ()=>{
+  const price = numOrNull($("#sugPrice").value);
+  if(price===null || price<0){ toast("Le prix proposé est obligatoire."); $("#sugPrice").focus(); return; }
+  const base = { id:"sug_"+Date.now(), date:new Date().toISOString(), pseudo:$("#sugPseudo").value.trim(),
+                 motif:$("#sugMotif").value.trim(), newPrice:price, status:"en_attente" };
+  let sug;
+  if(sugMode==="ajout"){
+    if(!suggestData){ toast("L'emplacement est obligatoire : placez la proposition sur la carte ou saisissez X/Y."); return; }
+    const t = $("#sugType").value, ev = t==="electrique";
+    sug = Object.assign({}, base, {
+      kind:"ajout", type: ev?"electrique":"essence", marque: ev?"Recharge EV":t,
+      nom: $("#sugNom").value.trim() || proposeNom(t),
+      secteur: $("#sugSecteur").value.trim() || proposeSecteur(suggestData.x, suggestData.y, suggestData.region),
+      x:suggestData.x, y:suggestData.y, region:suggestData.region,
+      zone: zoneOfXY(suggestData.x, suggestData.y, suggestData.region)
+    });
+  } else {
+    const s = stationById($("#sugStation").value);
+    if(!s){ toast("Choisissez la station / borne concernée."); return; }
+    const fuel = $("#sugFuel").value;
+    sug = Object.assign({}, base, { kind:"modif", stationId:s.id, stationNom:s.nom, type:sType(s), fuel, oldPrice:(s.prix[fuel] ?? null) });
+  }
+  suggestions.unshift(sug); saveSuggestions(); renderMySuggestions(); renderAdminSuggestions();
+  if(SUGGESTIONS_API){
+    postSuggestionRemote(sug).then(ok=>{
+      if(ok){ sug.remote = true; saveSuggestions(); toast("Suggestion envoyée au site ✓ Merci ! Elle sera visible dans le mode admin.", 4500); }
+      else { toast("Suggestion enregistrée sur cet appareil. Envoi au site impossible pour le moment : utilisez Copier ci-dessous.", 5000); }
+    });
+  } else {
+    toast("Suggestion enregistrée sur cet appareil. Transmettez-la avec Copier ci-dessous.", 4500);
+  }
+  suggestData = null;
+  $("#sugCoordsTxt").textContent = "Aucun emplacement sélectionné";
+  $("#sugPrice").value = ""; $("#sugMotif").value = "";
+  $("#sugSecteur").dataset.auto=""; $("#sugNom").dataset.auto="";
+  if(suggestPreview){ map.removeLayer(suggestPreview); suggestPreview=null; }
+});
+
+function sugDetailsHTML(sug){
+  if(sug.kind==="ajout"){
+    return `<b>${esc(sug.nom)}</b> — ${sug.type==="electrique" ? "⚡ Borne de recharge" : "⛽ "+esc(sug.marque)}<br>Secteur : ${esc(sug.secteur)}<br>Coordonnées : X ${sug.x} · Y ${sug.y} (${esc(sug.zone)})<br>Prix proposé : <span class="newp">${fmt$(sug.newPrice)} ${sug.type==="electrique"?"/kWh":"/L"}</span>${sug.motif?`<br>Motif : ${esc(sug.motif)}`:""}`;
+  }
+  const s = stationById(sug.stationId);
+  return `<b>${esc(s ? s.nom : sug.stationNom)}</b> (${esc(sug.fuel)})<br>${fmt$(sug.oldPrice)} → <span class="newp">${fmt$(sug.newPrice)} $</span>${sug.motif?`<br>Motif : ${esc(sug.motif)}`:""}`;
+}
+function sugCardHTML(sug, adminSide){
+  const badge = sug.kind==="ajout"
+    ? `<span class="sug-badge" style="background:${sug.type==="electrique"?EV_COLOR:"#2478e0"}">${sug.type==="electrique" ? "⚡ Ajout borne" : "＋ Ajout station"}</span>`
+    : `<span class="sug-badge" style="background:#b45309">✎ Prix</span>`;
+  const st = sug.status==="acceptee" ? `<span class="sug-badge" style="background:#15803d">Acceptée</span>`
+           : sug.status==="refusee" ? `<span class="sug-badge" style="background:#991b1b">Refusée</span>` : "";
+  let acts = "";
+  if(adminSide && sug.status==="en_attente"){
+    acts = `<div class="acts"><button class="btn primary" data-sact="accept">✓ Accepter</button><button class="btn danger" data-sact="reject">Refuser</button>${sug.kind==="ajout" ? `<button class="btn" data-sact="locate">◎ Carte</button>` : ""}</div>`;
+  } else if(!adminSide){
+    acts = `<div class="acts"><button class="btn" data-mact="copy">📋 Copier</button><button class="btn" data-mact="json">⬇ JSON</button><button class="btn danger" data-mact="del">Supprimer</button></div>`;
+  }
+  return `<div class="sug-card" data-sug="${sug.id}"><div class="tops">${badge}${st}<span class="meta">${sug.pseudo?esc(sug.pseudo)+" · ":""}${new Date(sug.date).toLocaleDateString("fr-FR")}</span></div><div class="det">${sugDetailsHTML(sug)}</div>${acts}</div>`;
+}
+function renderMySuggestions(){
+  const box = $("#mySugList"); if(!box) return;
+  box.innerHTML = suggestions.length
+    ? suggestions.map(sug=>sugCardHTML(sug,false)).join("")
+    : `<p class="hint">Aucune suggestion pour le moment sur cet appareil.</p>`;
+}
+async function copyText(txt){
+  try{ await navigator.clipboard.writeText(txt); return true; }
+  catch(e){
+    const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta);
+    ta.select(); let ok=false; try{ ok=document.execCommand("copy"); }catch(_){}
+    ta.remove(); return ok;
+  }
+}
+function downloadJSON(obj, filename){
+  const blob = new Blob([JSON.stringify(obj,null,2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+}
+$("#mySugList").addEventListener("click", async e=>{
+  const btn = e.target.closest("button[data-mact]"); if(!btn) return;
+  const sug = suggestions.find(x=>x.id===btn.closest(".sug-card").dataset.sug); if(!sug) return;
+  if(btn.dataset.mact==="copy"){
+    (await copyText(suggestionText(sug))) ? toast("Suggestion copiée ✓ Transmettez-la à l'équipe.") : toast("Copie impossible dans ce navigateur : utilisez le JSON.");
+  }
+  if(btn.dataset.mact==="json"){ downloadJSON({suggestion:sug}, "suggestion-"+sug.id+".json"); toast("Fichier JSON téléchargé : transmettez-le à un admin (import dans le mode admin)."); }
+  if(btn.dataset.mact==="del"){
+    if(!confirm("Supprimer cette suggestion de cet appareil ?")) return;
+    suggestions = suggestions.filter(x=>x.id!==sug.id);
+    saveSuggestions(); renderMySuggestions(); renderAdminSuggestions();
+  }
+});
+
+/* ---------- côté admin : réception & validation ---------- */
+function renderAdminSuggestions(){
+  const box = $("#adminSugList"); if(!box) return;
+  const pending = suggestions.filter(s=>s.status==="en_attente");
+  $("#admSugCount").textContent = pending.length;
+  box.innerHTML = pending.length
+    ? pending.map(sug=>sugCardHTML(sug,true)).join("")
+    : `<p class="hint">Aucune suggestion en attente. Importez le fichier JSON exporté par un joueur (bouton ci-dessous).</p>`;
+}
+$("#btnImportSug").addEventListener("click", ()=>$("#importSugFile").click());
+$("#importSugFile").addEventListener("change", e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = ()=>{
+    try{
+      const parsed = JSON.parse(rd.result);
+      let arr = Array.isArray(parsed) ? parsed : (parsed.suggestions || (parsed.suggestion ? [parsed.suggestion] : (parsed.id ? [parsed] : null)));
+      if(!arr) throw new Error("format");
+      let added = 0;
+      arr.forEach(sug=>{
+        if(!sug.id || !sug.kind || typeof sug.newPrice!=="number") throw new Error("suggestion invalide");
+        const idx = suggestions.findIndex(x=>x.id===sug.id);
+        if(idx<0){ suggestions.unshift(sug); added++; }
+        else if(suggestions[idx].status==="en_attente" && sug.status && sug.status!=="en_attente"){ suggestions[idx].status = sug.status; }
+      });
+      saveSuggestions(); renderAdminSuggestions(); renderMySuggestions();
+      toast(`Suggestions importées (${added} nouvelle(s)).`);
+    }catch(err){ toast("Fichier invalide : importez le JSON exporté depuis « Suggérer »."); }
+  };
+  rd.readAsText(f); e.target.value = "";
+});
+$("#adminSugList").addEventListener("click", e=>{
+  const btn = e.target.closest("button[data-sact]"); if(!btn) return;
+  const sug = suggestions.find(x=>x.id===btn.closest(".sug-card").dataset.sug); if(!sug) return;
+  const act = btn.dataset.sact;
+  if(act==="reject"){
+    sug.status = "refusee"; patchRemoteSuggestion(sug); saveSuggestions(); renderAdminSuggestions(); renderMySuggestions();
+    toast("Suggestion refusée.");
+  }
+  if(act==="accept") acceptSuggestion(sug);
+  if(act==="locate"){
+    const reg = sug.region || regionOfXY(sug.x, sug.y);
+    if(reg!==region) setRegion(reg, false);
+    map.flyTo(L.latLng(sug.y, sug.x), Math.max(map.getZoom(),5), {duration:.8});
+  }
+});
+function acceptSuggestion(sug){
+  if(sug.kind==="ajout"){
+    const s = normalizeStation({
+      id:"sug_"+Date.now(), nom:sug.nom, marque:sug.marque, secteur:sug.secteur, zone:sug.zone,
+      x:sug.x, y:sug.y, z:0, type:sug.type,
+      prix: sug.type==="electrique" ? {kwh:sug.newPrice} : {essence:sug.newPrice},
+      note:"Ajouté via suggestion" + (sug.pseudo ? " de "+sug.pseudo : "")
+    });
+    DATA.stations.push(s); createMarker(s);
+  } else {
+    const s = stationById(sug.stationId);
+    if(!s){ toast("Station introuvable (supprimée entre-temps ?)."); return; }
+    s.prix[sug.fuel] = sug.newPrice; refreshMarker(s);
+  }
+  sug.status = "acceptee"; patchRemoteSuggestion(sug);
+  saveSuggestions(); saveLocal(); renderList(); renderAdmin(false); renderAdminSuggestions(); renderMySuggestions(); renderChips();
+  toast("Suggestion acceptée et appliquée ✓ Pensez à exporter stations.json !", 4500);
+}
+
+/* ============================================================
+   FILTRES / RECHERCHE / TRI
+============================================================ */
+$("#searchInput").addEventListener("input", e=>{ searchText=e.target.value; renderList(); });
+$("#sortSel").addEventListener("change", e=>{ sortMode=e.target.value; renderList(); });
+$("#optPriceColor").addEventListener("change", e=>{
+  priceColorMode = e.target.checked;
+  $("#priceLegend").classList.toggle("show", priceColorMode);
+  refreshAllIcons();
+});
+
+/* ============================================================
+   DÉMARRAGE
+============================================================ */
+(async function init(){
+  await loadData();
+  loadSuggestions();
+  DATA.stations.forEach(createMarker);
+  renderChips();
+  renderList();
+  setStyle("dark");
+  // vue initiale : tout San Andreas, ou station demandée par l'URL (#station=…)
+  const hashId = decodeURIComponent((location.hash.match(/station=([^&]+)/)||[])[1] || "");
+  const target = hashId && stationById(hashId);
+  if(target){
+    setRegion(isCayo(target)?"cayo":"sa", false);
+    map.setView(toLL(target), 5);
+    setTimeout(()=>selectStation(target.id,false), 350);
+  } else {
+    map.fitBounds(LAND_BOUNDS.pad(0.03));
+  }
+  refreshSaveStatus();
+  const d = new Date();
+  $("#footUpdated").textContent = "prix : stations.json du serveur";
+  if(hasLocalChanges()) $("#footUpdated").textContent = "⚠ modifications locales non exportées";
+})();
+</script>
+</body>
+</html>
+portées";
+})();
+</script>
+</body>
+</html>

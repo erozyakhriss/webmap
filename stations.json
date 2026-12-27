@@ -1,0 +1,585 @@
+{
+ "version": 1,
+ "serveur": "Flashback FA",
+ "devise": "$",
+ "unite": "/L",
+ "note": "Prix par défaut des pompes : 8 $/L. Modifiez en mode admin puis exportez ce fichier.",
+ "stations": [
+  {
+   "id": "davis_ron",
+   "nom": "Davis Avenue",
+   "marque": "RON",
+   "secteur": "Davis",
+   "zone": "Los Santos",
+   "x": 176.63,
+   "y": -1562.03,
+   "z": 29.26,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "grove_ltd",
+   "nom": "Grove Street",
+   "marque": "LTD Gasoline",
+   "secteur": "Grove Street, Davis",
+   "zone": "Los Santos",
+   "x": -70.21,
+   "y": -1761.79,
+   "z": 29.53,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "dutchlondon_xero",
+   "nom": "Dutch London",
+   "marque": "Xero",
+   "secteur": "Dutch London St, La Puerta",
+   "zone": "Los Santos",
+   "x": -526.02,
+   "y": -1211.0,
+   "z": 18.18,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "littleseoul_ltd",
+   "nom": "Little Seoul",
+   "marque": "LTD Gasoline",
+   "secteur": "Little Seoul",
+   "zone": "Los Santos",
+   "x": -724.62,
+   "y": -935.16,
+   "z": 19.21,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "strawberry_xero",
+   "nom": "Strawberry Avenue",
+   "marque": "Xero",
+   "secteur": "Strawberry Ave",
+   "zone": "Los Santos",
+   "x": 265.65,
+   "y": -1261.31,
+   "z": 29.29,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "popular_ron",
+   "nom": "Popular Street",
+   "marque": "RON",
+   "secteur": "Popular St, La Mesa",
+   "zone": "Los Santos",
+   "x": 819.65,
+   "y": -1028.85,
+   "z": 26.4,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "capital_ron",
+   "nom": "Capital Boulevard",
+   "marque": "RON",
+   "secteur": "Capital Blvd, El Burro Heights",
+   "zone": "Los Santos",
+   "x": 1208.95,
+   "y": -1402.57,
+   "z": 35.22,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "mirrorpark_ltd",
+   "nom": "Mirror Park",
+   "marque": "LTD Gasoline",
+   "secteur": "Mirror Park",
+   "zone": "Los Santos",
+   "x": 1181.38,
+   "y": -330.85,
+   "z": 69.32,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "clinton_globe",
+   "nom": "Clinton Avenue",
+   "marque": "Globe Oil",
+   "secteur": "Clinton Ave, Downtown Vinewood",
+   "zone": "Los Santos",
+   "x": 620.84,
+   "y": 269.1,
+   "z": 103.09,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "rockford_ron",
+   "nom": "North Rockford",
+   "marque": "RON",
+   "secteur": "North Rockford",
+   "zone": "Los Santos",
+   "x": -1437.62,
+   "y": -276.75,
+   "z": 46.21,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "greatocean_xero",
+   "nom": "Great Ocean Highway",
+   "marque": "Xero",
+   "secteur": "Great Ocean Highway, Chumash",
+   "zone": "Los Santos",
+   "x": -2096.24,
+   "y": -320.29,
+   "z": 13.17,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "altastreet_globe",
+   "nom": "Alta Street",
+   "marque": "Globe Oil",
+   "secteur": "Alta St, Downtown",
+   "zone": "Los Santos",
+   "x": -319.29,
+   "y": -1471.72,
+   "z": 30.55,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "richman_ltd",
+   "nom": "Richman Glen",
+   "marque": "LTD Gasoline",
+   "secteur": "Richman Glen",
+   "zone": "Los Santos",
+   "x": -1800.38,
+   "y": 803.66,
+   "z": 138.65,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "palomino_ron",
+   "nom": "Palomino Freeway",
+   "marque": "RON",
+   "secteur": "Tataviam Truck Stop, Palomino Fwy",
+   "zone": "Los Santos",
+   "x": 2581.32,
+   "y": 362.04,
+   "z": 108.47,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "route68_ron",
+   "nom": "Route 68 West",
+   "marque": "RON",
+   "secteur": "Route 68, Lago Zancudo",
+   "zone": "Blaine County",
+   "x": -2555.0,
+   "y": 2334.4,
+   "z": 33.08,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "route68_xero",
+   "nom": "Route 68",
+   "marque": "Xero",
+   "secteur": "Route 68, Harmony (ouest)",
+   "zone": "Blaine County",
+   "x": 49.42,
+   "y": 2778.79,
+   "z": 58.04,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "route68_workshop",
+   "nom": "Route 68 Workshop",
+   "marque": "Globe Oil",
+   "secteur": "Route 68 — atelier",
+   "zone": "Blaine County",
+   "x": 263.89,
+   "y": 2606.46,
+   "z": 44.98,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "route68_globe",
+   "nom": "Route 68 East",
+   "marque": "Globe Oil",
+   "secteur": "Route 68 (est)",
+   "zone": "Blaine County",
+   "x": 1039.96,
+   "y": 2671.13,
+   "z": 39.55,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "harmony_globe",
+   "nom": "Harmony",
+   "marque": "Globe Oil",
+   "secteur": "Harmony",
+   "zone": "Blaine County",
+   "x": 1207.26,
+   "y": 2660.18,
+   "z": 37.9,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "rexsdiner_globe",
+   "nom": "Rex's Diner",
+   "marque": "Globe Oil",
+   "secteur": "Rex's Diner, Grand Senora Desert",
+   "zone": "Blaine County",
+   "x": 2539.69,
+   "y": 2594.19,
+   "z": 37.94,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "senora_xero",
+   "nom": "Senora Freeway",
+   "marque": "Xero",
+   "secteur": "Senora Freeway",
+   "zone": "Blaine County",
+   "x": 2679.86,
+   "y": 3263.95,
+   "z": 55.24,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "sandy_xero",
+   "nom": "Sandy Shores",
+   "marque": "Xero",
+   "secteur": "Sandy Shores",
+   "zone": "Blaine County",
+   "x": 2005.06,
+   "y": 3773.89,
+   "z": 32.4,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "sandy_globe",
+   "nom": "Sandy Shores Airfield",
+   "marque": "Globe Oil",
+   "secteur": "Sandy Shores Airfield",
+   "zone": "Blaine County",
+   "x": 1784.32,
+   "y": 3330.55,
+   "z": 41.25,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "grapeseed_ltd",
+   "nom": "Grapeseed",
+   "marque": "LTD Gasoline",
+   "secteur": "Grapeseed",
+   "zone": "Blaine County",
+   "x": 1687.16,
+   "y": 4929.39,
+   "z": 42.08,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "paleto_globe",
+   "nom": "Paleto Highway",
+   "marque": "Globe Oil",
+   "secteur": "Procopio Truck Stop, Paleto Bay",
+   "zone": "Blaine County",
+   "x": 1701.31,
+   "y": 6416.03,
+   "z": 32.76,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "paleto_ron",
+   "nom": "Paleto Bay",
+   "marque": "RON",
+   "secteur": "Paleto Bay",
+   "zone": "Blaine County",
+   "x": 179.86,
+   "y": 6602.84,
+   "z": 31.87,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "paleto_xero",
+   "nom": "Paleto Boulevard",
+   "marque": "Xero",
+   "secteur": "Paleto Boulevard",
+   "zone": "Blaine County",
+   "x": -94.46,
+   "y": 6419.59,
+   "z": 31.49,
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "type": "essence",
+   "acces": []
+  },
+  {
+   "id": "cayo_pont_station",
+   "nom": "Station du Pont (Supérette)",
+   "marque": "Indépendante",
+   "secteur": "Pont vers Cayo Perico — supérette",
+   "zone": "Cayo Perico",
+   "x": 5371.11,
+   "y": -4967.73,
+   "z": 0,
+   "type": "essence",
+   "prix": {
+    "essence": 8.0,
+    "diesel": null,
+    "gpl": null,
+    "kwh": null
+   },
+   "note": "",
+   "acces": []
+  }
+ ],
+ "grades": [
+  {
+   "id": "admin_serveur",
+   "nom": "Admin serveur",
+   "portee": "serveur",
+   "permissions": [
+    "prix",
+    "deplacer",
+    "supprimer",
+    "suggestions",
+    "ajout",
+    "export",
+    "acces"
+   ],
+   "verrouille": true
+  },
+  {
+   "id": "gerant",
+   "nom": "Gérant de station",
+   "portee": "station",
+   "permissions": [
+    "prix",
+    "suggestions",
+    "acces"
+   ]
+  },
+  {
+   "id": "technicien",
+   "nom": "Technicien",
+   "portee": "station",
+   "permissions": [
+    "prix",
+    "deplacer"
+   ]
+  },
+  {
+   "id": "employe",
+   "nom": "Employé de station",
+   "portee": "station",
+   "permissions": [
+    "suggestions"
+   ]
+  }
+ ]
+}

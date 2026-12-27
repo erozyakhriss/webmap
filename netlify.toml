@@ -1,0 +1,13 @@
+# Flashback FA — site webmap + backend suggestions (Netlify, gratuit sans carte)
+# Le site est à la racine du dépôt, les fonctions dans netlify/functions/.
+# Aucune commande de build n'est nécessaire (page statique + fonctions).
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+# Optionnel : en-têtes de sécurité simples pour les fichiers du site.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
