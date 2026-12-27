@@ -10,7 +10,19 @@
 //
 // Configuration Netlify : variable d'environnement ADMIN_TOKEN (secrète).
 // ---------------------------------------------------------------------------
-import { getStore } from "@netlify/blobs";
+import { getStore, connectLambda } from "@netlify/blobs";
+
+// Ouverture du store Blobs, initialisée à la demande.
+// Sur l'environnement Netlify actuel (mode compatibilité Lambda), le contexte
+// Blobs n'est PAS injecté automatiquement : getStore() lève alors
+// MissingBlobsEnvironmentError (d'où des 500 sur toutes les requêtes).
+// connectLambda(event) décode le contexte fourni dans event.blobs quand il est présent.
+function openStore(event) {
+  try {
+    if (event && typeof event.blobs === "string" && event.blobs) connectLambda(event);
+  } catch (e) { /* contexte déjà présent ou runtime classique : on continue */ }
+  return getStore("fbfa-suggestions");
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -52,7 +64,7 @@ function sanitizeSuggestion(raw) {
     sug.nom = cleanStr(raw.nom, 120) || "Station proposée";
     sug.secteur = cleanStr(raw.secteur, 120);
     sug.zone = cleanStr(raw.zone, 60) || "Los Santos";
-    sug.region = raw.region === "cayo" ? "cayo" : "sa";
+    sug.region = (raw.region === "cayo" || raw.region === "roxwood") ? raw.region : "sa";
     const x = Number(raw.x), y = Number(raw.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     sug.x = x; sug.y = y;
@@ -73,13 +85,12 @@ export async function handler(event) {
     return { statusCode: 204, headers: CORS, body: "" };
   }
   try {
-    const store = getStore("fbfa-suggestions");
-
     if (method === "POST") {
       let body = null;
       try { body = JSON.parse(event.body || "{}"); } catch (e) { /* invalide */ }
       const sug = sanitizeSuggestion(body && body.suggestion);
       if (!sug) return resp(400, { error: "suggestion invalide" });
+      const store = openStore(event);
       await store.setJSON("sug:" + sug.id, sug);
       return resp(201, { ok: true, id: sug.id });
     }
@@ -91,6 +102,7 @@ export async function handler(event) {
     }
 
     if (method === "GET") {
+      const store = openStore(event);
       const { blobs } = await store.list({ prefix: "sug:" });
       const out = [];
       for (const b of blobs || []) {
@@ -111,6 +123,7 @@ export async function handler(event) {
       if (!id || !["en_attente", "acceptee", "refusee"].includes(status)) {
         return resp(400, { error: "paramètres invalides" });
       }
+      const store = openStore(event);
       const sug = await store.get("sug:" + id, { type: "json" });
       if (!sug) return resp(404, { error: "introuvable" });
       sug.status = status;
