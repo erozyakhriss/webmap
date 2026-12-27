@@ -410,9 +410,9 @@ div.station-marker{background:transparent;border:none}
     <section class="adm-sec" id="admSugSection">
       <h3>📥 Suggestions des joueurs (<span id="admSugCount">0</span>)</h3>
       <div id="adminSugList"></div>
-      <div class="btnrow"><button class="btn" id="btnImportSug">⬆ Importer une suggestion (.json)</button></div>
+      <div class="btnrow" id="importSugRow"><button class="btn" id="btnImportSug">⬆ Importer une suggestion (.json)</button></div>
       <input type="file" id="importSugFile" accept=".json,application/json" style="display:none">
-      <p class="hint">Si le <b>backend suggestions</b> est configuré (<b>SUGGESTIONS_API</b> dans `index.html`), les suggestions arrivent <b>automatiquement ici</b> à l'ouverture du mode admin — plus aucun fichier JSON à transmettre. Sinon, la file reste locale à cet appareil (secours : import JSON). <b>Accepter</b> applique réellement le prix ou ajoute la station/borne.</p>
+      <p class="hint" id="admSugHint"></p>
     </section>
 
     <section class="adm-sec" id="gradesSection">
@@ -1843,12 +1843,14 @@ async function postSuggestionRemote(sug){
     return r.ok;
   }catch(e){ return false; }
 }
-async function syncRemoteSuggestions(){
+async function syncRemoteSuggestions(_retry){
   if(!SUGGESTIONS_API || !adminOn) return;
   const tok = apiToken();
   if(!tok){ toast("Token API manquant pour récupérer les suggestions distantes."); return; }
+  let httpStatus = 0;
   try{
     const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"")+"/suggestions", {headers:{"x-admin-token":tok}});
+    httpStatus = r.status;
     if(!r.ok) throw new Error("http "+r.status);
     const data = await r.json();
     const arr = Array.isArray(data) ? data : (data.suggestions || []);
@@ -1864,7 +1866,25 @@ async function syncRemoteSuggestions(){
     renderAdminSuggestions(); renderMySuggestions();
     if(managingStationId) renderStationManager(managingStationId);
     if(added) toast(`📥 ${added} suggestion(s) distante(s) récupérée(s).`);
-  }catch(e){ toast("Backend suggestions injoignable (URL ou token)."); }
+  }catch(e){
+    if(httpStatus===401){
+      // Token refusé (mauvais token saisi ou ADMIN_TOKEN absent/mal réglé côté Netlify) :
+      // on efface le token mémorisé et on le redemande une seule fois.
+      try{ localStorage.removeItem(LS_API_TOKEN_KEY); }catch(_){}
+      if(!_retry){
+        const nt = prompt("Token admin refusé par le backend Netlify (401).\nVérifiez la variable ADMIN_TOKEN dans Netlify, puis saisissez le token exact ici :");
+        if(nt!==null && nt.trim()){
+          try{ localStorage.setItem(LS_API_TOKEN_KEY, nt.trim()); }catch(_){}
+          return syncRemoteSuggestions(true);
+        }
+      }
+      toast("Token admin refusé (401) : vérifiez ADMIN_TOKEN dans les réglages Netlify du site, puis rouvrez le mode admin.");
+    } else if(httpStatus===404){
+      toast("Fonction suggestions introuvable (404) : vérifiez le déploiement Netlify (netlify/functions/suggestions.mjs + package.json).");
+    } else {
+      toast("Backend suggestions injoignable (URL ou token).");
+    }
+  }
 }
 function patchRemoteSuggestion(sug){
   if(!SUGGESTIONS_API || !sug || !sug.remote) return;
@@ -1976,11 +1996,21 @@ $("#mySugList").addEventListener("click", async e=>{
 /* ---------- côté admin : réception & validation ---------- */
 function renderAdminSuggestions(){
   const box = $("#adminSugList"); if(!box) return;
+  // Backend du site configuré : pas d'import JSON à afficher (les suggestions
+  // arrivent automatiquement). Le bouton/hint ne réapparaissent qu'en mode local de secours.
+  const hasApi = !!SUGGESTIONS_API;
+  const row = $("#importSugRow"); if(row) row.style.display = hasApi ? "none" : "";
+  const hint = $("#admSugHint");
+  if(hint) hint.innerHTML = hasApi
+    ? 'Suggestions reçues via le <b>backend du site</b> — elles arrivent <b>automatiquement ici</b> à l’ouverture du mode admin. <b>Accepter</b> applique réellement le prix ou ajoute la station/borne.'
+    : 'Le <b>backend suggestions</b> n’est pas configuré sur cette page : la file reste locale à cet appareil (secours : import JSON). <b>Accepter</b> applique réellement le prix ou ajoute la station/borne.';
   const pending = suggestions.filter(s=>s.status==="en_attente");
   $("#admSugCount").textContent = pending.length;
   box.innerHTML = pending.length
     ? pending.map(sug=>sugCardHTML(sug,true)).join("")
-    : `<p class="hint">Aucune suggestion en attente. Importez le fichier JSON exporté par un joueur (bouton ci-dessous).</p>`;
+    : SUGGESTIONS_API
+      ? `<p class="hint">Aucune suggestion en attente pour le moment. Les nouvelles suggestions de joueurs apparaîtront ici automatiquement.</p>`
+      : `<p class="hint">Aucune suggestion en attente. Importez le fichier JSON exporté par un joueur (bouton ci-dessous).</p>`;
 }
 $("#btnImportSug").addEventListener("click", ()=>$("#importSugFile").click());
 $("#importSugFile").addEventListener("change", e=>{
