@@ -591,7 +591,7 @@ const CAYO_BOUNDS = L.latLngBounds([-6178, 4100], [-4222, 6300]);
 // Roxwood (MLO au nord-ouest, au-delà de Paleto Bay) : rectangle en coordonnées de jeu
 // réelles, calé sur le fond Dynasty (affine établie via les stations LTD de référence).
 // Le fond roxwood.jpg n'est affiché que dans la région Roxwood (il chevauche le nord de SA).
-const ROXWOOD_BOUNDS = L.latLngBounds([5668, -4070], [9390, 1298]);
+const ROXWOOD_BOUNDS = L.latLngBounds([5644, -6739], [9864, 1678]);
 
 const MARQUES = ["RON","LTD Gasoline","Xero","Globe Oil","Indépendante","Autre"];
 const MARQUE_COLORS = {
@@ -1693,7 +1693,7 @@ function loadSuggestions(){
 function saveSuggestions(){ try{ localStorage.setItem(LS_SUG_KEY, JSON.stringify(suggestions)); }catch(e){} }
 function regionOfXY(x,y){
   if(x>=4100 && x<=6300 && y>=-6178 && y<=-4222) return "cayo";
-  if(x>=-4070 && x<=1298 && y>=5668 && y<=9390 && (region==="roxwood" || x<-3450 || y>6950)) return "roxwood";
+  if(x>=-6739 && x<=1678 && y>=5644 && y<=9864 && (region==="roxwood" || x<-3450 || y>6950)) return "roxwood";
   return "sa";
 }
 function zoneOfXY(x,y,reg){ if(reg==="cayo") return "Cayo Perico"; if(reg==="roxwood") return "Roxwood"; return y>=1500 ? "Blaine County" : "Los Santos"; }
