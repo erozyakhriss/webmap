@@ -188,8 +188,21 @@ div.station-marker{background:transparent;border:none}
 .adm-head h2{font-size:17px}
 .adm-head h2 span{color:var(--accent2)}
 .adm-head p{font-size:12px;color:var(--dim);margin-top:3px;line-height:1.5}
-#btnCloseAdmin{margin-left:auto;background:#222833;border:1px solid var(--border2);color:var(--ink);
-  width:34px;height:34px;border-radius:10px;font-size:16px;flex:none}
+#btnCloseAdmin{background:#222833;border:1px solid var(--border2);color:var(--ink);
+  width:34px;height:34px;border-radius:10px;font-size:16px;flex:none;margin-left:8px}
+#btnAdminLogout{margin-left:auto;background:rgba(220,60,80,.12);border:1px solid rgba(220,60,80,.45);color:#ff8fa0;
+  height:34px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:700;flex:none}
+#btnAdminLogout:hover{background:rgba(220,60,80,.25)}
+#pwdModal{position:fixed;inset:0;z-index:2000;display:none;align-items:center;justify-content:center;background:rgba(4,6,12,.74)}
+#pwdModal.open{display:flex}
+.pwd-box{width:min(430px,92vw);background:var(--panel);border:1px solid var(--border2);border-radius:16px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.pwd-box h3{font-size:16px;margin-bottom:6px}
+.pwd-box p{font-size:12.5px;color:var(--dim);line-height:1.55;margin-bottom:13px}
+.pwd-row{display:flex;gap:8px}
+.pwd-row input{flex:1;background:#0a0c10;border:1px solid var(--border2);border-radius:9px;color:var(--ink);padding:10px 12px;font-size:14px;min-width:0}
+.pwd-row input:focus{outline:none;border-color:var(--accent)}
+#pwdToggle{background:#222833;border:1px solid var(--border2);border-radius:9px;width:42px;flex:none;font-size:16px}
+.pwd-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:15px}
 .adm-body{overflow-y:auto;padding:14px 16px 22px;flex:1;scrollbar-width:thin}
 .adm-sec{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:13px 14px;margin-bottom:13px}
 .adm-sec h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent2);margin-bottom:10px}
@@ -382,6 +395,7 @@ div.station-marker{background:transparent;border:none}
       <h2>Mode <span>admin</span></h2>
       <p>Modifiez les prix, ajoutez ou déplacez des stations. Les changements sont enregistrés dans ce navigateur : exportez <b>stations.json</b> pour les publier sur le serveur.</p>
     </div>
+    <button id="btnAdminLogout" title="Se déconnecter du mode admin et oublier le token sur cet appareil">⏻ Déconnexion</button>
     <button id="btnCloseAdmin" title="Fermer">✕</button>
   </div>
   <div class="adm-body">
@@ -473,7 +487,8 @@ div.station-marker{background:transparent;border:none}
 
     <section class="adm-sec">
       <h3>✎ Toutes les stations (<span id="admCount">0</span>)</h3>
-      <div class="field adm-search"><input id="admSearch" type="text" placeholder="Filtrer…"></div>
+      <div class="field adm-search"><input id="admSearch" type="text" placeholder="Filtrer les stations…"></div>
+      <div class="field"><label>Station à modifier</label><select id="admStationSelect"></select></div>
       <div id="adminList"></div>
     </section>
 
@@ -567,6 +582,20 @@ div.station-marker{background:transparent;border:none}
 <div id="toast"></div>
 
 <script src="assets/leaflet.js"></script>
+<div id="pwdModal" role="dialog" aria-modal="true" aria-labelledby="pwdTitle">
+  <div class="pwd-box">
+    <h3 id="pwdTitle">Mot de passe</h3>
+    <p id="pwdMsg"></p>
+    <div class="pwd-row">
+      <input id="pwdInput" type="password" autocomplete="current-password" placeholder="••••••••••">
+      <button id="pwdToggle" type="button" title="Afficher / masquer">👁</button>
+    </div>
+    <div class="pwd-actions">
+      <button class="btn" id="pwdCancel" type="button">Annuler</button>
+      <button class="btn primary" id="pwdOk" type="button">Confirmer</button>
+    </div>
+  </div>
+</div>
 <script>
 "use strict";
 /* ============================================================
@@ -1376,19 +1405,61 @@ function setAdmin(on){
   // rafraîchir les popups pour les actions admin
   DATA.stations.forEach(s=>{ const m=markers[s.id]; if(m && m.isPopupOpen()) m.setPopupContent(popupHTML(s)); });
 }
-$("#btnAdmin").addEventListener("click", ()=>{
+// Saisie de mot de passe masquée (le prompt() natif affiche le texte en clair).
+function promptPassword(title, message){
+  return new Promise(resolve=>{
+    const modal = $("#pwdModal"), input = $("#pwdInput");
+    if(!modal || !input){ resolve(null); return; }
+    $("#pwdTitle").textContent = title;
+    const msgEl = $("#pwdMsg");
+    msgEl.textContent = message || "";
+    msgEl.style.display = message ? "" : "none";
+    input.value = ""; input.type = "password";
+    const eye = $("#pwdToggle"); eye.textContent = "👁";
+    const ok = $("#pwdOk"), cancel = $("#pwdCancel");
+    const cleanup = ()=>{
+      ok.removeEventListener("click", onOk);
+      cancel.removeEventListener("click", onCancel);
+      eye.removeEventListener("click", onToggle);
+      input.removeEventListener("keydown", onKey);
+      modal.removeEventListener("click", onBackdrop);
+    };
+    const done = v=>{ modal.classList.remove("open"); cleanup(); resolve(v); };
+    const onOk = ()=>done(input.value);
+    const onCancel = ()=>done(null);
+    const onToggle = ()=>{ const show = input.type==="password"; input.type = show ? "text" : "password"; eye.textContent = show ? "🙈" : "👁"; input.focus(); };
+    const onKey = e=>{ if(e.key==="Enter") onOk(); else if(e.key==="Escape") onCancel(); };
+    const onBackdrop = e=>{ if(e.target===modal) onCancel(); };
+    ok.addEventListener("click", onOk);
+    cancel.addEventListener("click", onCancel);
+    eye.addEventListener("click", onToggle);
+    input.addEventListener("keydown", onKey);
+    modal.addEventListener("click", onBackdrop);
+    modal.classList.add("open");
+    setTimeout(()=>input.focus(), 30);
+  });
+}
+$("#btnAdmin").addEventListener("click", async ()=>{
   if(!adminOn && ADMIN_PIN){
-    const pin = prompt("Code admin :");
+    const pin = await promptPassword("Code admin", "");
     if(pin !== ADMIN_PIN){ if(pin!==null) toast("Code incorrect."); return; }
   }
   if(!adminOn && SUGGESTIONS_API && !apiToken()){
-    const tok = prompt("Token API admin (backend suggestions) :");
+    const tok = await promptPassword("Token API admin", "Mot de passe du backend suggestions du site (variable ADMIN_TOKEN dans Netlify). Il reste masqué et n’est jamais affiché.");
     if(tok===null) return;
     if(tok.trim()){ try{ localStorage.setItem(LS_API_TOKEN_KEY, tok.trim()); }catch(e){} }
   }
   setAdmin(!adminOn);
 });
 $("#btnCloseAdmin").addEventListener("click", ()=>setAdmin(false));
+// Déconnexion : ferme le mode admin ET oublie le token sur cet appareil
+// (il sera redemandé, en masqué, à la prochaine ouverture).
+$("#btnAdminLogout").addEventListener("click", ()=>{
+  try{ localStorage.removeItem(LS_API_TOKEN_KEY); }catch(e){}
+  closeStationManager();
+  setAdmin(false);
+  toast("Mode admin fermé — token oublié sur cet appareil.");
+});
 $("#btnMenu").addEventListener("click", ()=>$("#leftPanel").classList.toggle("collapsed"));
 if(window.innerWidth <= 840) $("#leftPanel").classList.add("collapsed");
 
@@ -1417,11 +1488,9 @@ function evPricesHTML(s){
         <div><label>⚡ Recharge $/kWh</label><input data-f="kwh" type="number" step="0.01" min="0" value="${s.prix.kwh??""}" placeholder="—"></div>
       </div>`;
 }
-function renderAdmin(rebuildScope=true){
-  const q = ($("#admSearch").value||"").toLowerCase();
-  const list = DATA.stations.filter(s=>`${s.nom} ${s.marque} ${s.secteur} ${s.zone}`.toLowerCase().includes(q));
-  $("#admCount").textContent = DATA.stations.length;
-  $("#adminList").innerHTML = list.map(s=>`
+let admSelectedId = null;   // station affichée dans l'éditeur admin (menu déroulant)
+function admStationCardHTML(s){
+  return `
     <div class="adm-station" data-id="${s.id}">
       <div class="r1">
         <input class="nm" data-f="nom" value="${esc(s.nom)}">
@@ -1439,7 +1508,22 @@ function renderAdmin(rebuildScope=true){
         <button class="btn" data-act="move">📍 Déplacer</button>
         <button class="btn danger" data-act="del">Supprimer</button>
       </div>
-    </div>`).join("") || '<p class="hint">Aucune station.</p>';
+    </div>`;
+}
+function renderAdmin(rebuildScope=true){
+  const q = ($("#admSearch").value||"").toLowerCase();
+  const list = DATA.stations.filter(s=>`${s.nom} ${s.marque} ${s.secteur} ${s.zone}`.toLowerCase().includes(q));
+  $("#admCount").textContent = DATA.stations.length;
+  const sel = $("#admStationSelect");
+  if(sel){
+    if(!list.some(s=>s.id===admSelectedId)) admSelectedId = list.length ? list[0].id : null;
+    sel.innerHTML = list.length
+      ? list.map(s=>`<option value="${esc(s.id)}"${s.id===admSelectedId?" selected":""}>${esc(s.nom)} — ${esc(isEV(s)?"⚡ Borne EV":s.marque)} · ${esc(s.zone)}</option>`).join("")
+      : `<option value="">Aucune station</option>`;
+    sel.disabled = !list.length;
+  }
+  const s = admSelectedId ? stationById(admSelectedId) : null;
+  $("#adminList").innerHTML = s ? admStationCardHTML(s) : '<p class="hint">Aucune station.</p>';
   if(rebuildScope) buildScopeOptions();
 }
 function buildScopeOptions(){
@@ -1470,6 +1554,7 @@ $("#btnGlobalPrice").addEventListener("click", ()=>{
   toast(`Prix appliqué à ${targets.length} station(s) : ${fmt$(val)} ${fuel==="kwh"?"/kWh":"/L"}. N'oubliez pas d'exporter stations.json !`, 4500);
 });
 $("#admSearch").addEventListener("input", ()=>renderAdmin(false));
+$("#admStationSelect").addEventListener("change", e=>{ admSelectedId = e.target.value || null; renderAdmin(false); });
 
 // délégations admin (inputs + boutons)
 $("#adminList").addEventListener("change", e=>{
@@ -1518,7 +1603,7 @@ function adminAction(act, id){
   if(act==="edit"){
     if(!adminOn){ openStationManager(id); return; }
     setAdmin(true);
-    $("#admSearch").value = s.nom; renderAdmin(false);
+    admSelectedId = s.id; $("#admSearch").value = ""; renderAdmin(false);
     const row = document.querySelector(`.adm-station[data-id="${CSS.escape(id)}"]`);
     if(row){ row.scrollIntoView({behavior:"smooth",block:"center"}); row.style.borderColor="var(--accent)";
       setTimeout(()=>row.style.borderColor="",1600); }
@@ -1623,6 +1708,7 @@ $("#btnConfirmAdd").addEventListener("click", ()=>{
   });
   DATA.stations.push(s);
   createMarker(s);
+  admSelectedId = s.id;
   saveLocal(); renderList(); renderAdmin(false); renderChips();
   pendingAdd = null;
   $("#addForm").style.display="none"; $("#aNom").value=""; $("#aSecteur").value="";
@@ -1872,7 +1958,7 @@ async function syncRemoteSuggestions(_retry){
       // on efface le token mémorisé et on le redemande une seule fois.
       try{ localStorage.removeItem(LS_API_TOKEN_KEY); }catch(_){}
       if(!_retry){
-        const nt = prompt("Token admin refusé par le backend Netlify (401).\nVérifiez la variable ADMIN_TOKEN dans Netlify, puis saisissez le token exact ici :");
+        const nt = await promptPassword("Token admin refusé (401)", "Le backend Netlify a refusé le token mémorisé. Vérifiez la variable ADMIN_TOKEN dans Netlify, puis saisissez le token exact ici :");
         if(nt!==null && nt.trim()){
           try{ localStorage.setItem(LS_API_TOKEN_KEY, nt.trim()); }catch(_){}
           return syncRemoteSuggestions(true);
