@@ -5,29 +5,35 @@
 //
 // Endpoints (appelés par la page via SUGGESTIONS_API = "/.netlify/functions") :
 //   POST  /.netlify/functions/suggestions          -> crée une suggestion (public, validée)
-//   GET   /.netlify/functions/suggestions          -> liste (header x-admin-token requis)
-//   PATCH /.netlify/functions/suggestions?id=…     -> statut (header x-admin-token requis)
+//   GET   /.netlify/functions/suggestions          -> liste (admin, ou joueur connecté
+//                                                      limité à ses stations)
+//   PATCH /.netlify/functions/suggestions?id=…     -> statut (admin, ou joueur connecté
+//                                                      avec le droit « suggestions » sur la station)
 //
 // Configuration Netlify : variable d'environnement ADMIN_TOKEN (secrète).
 // ---------------------------------------------------------------------------
 import { getStore, connectLambda } from "@netlify/blobs";
+import crypto from "node:crypto";
 
 // Ouverture du store Blobs, initialisée à la demande.
 // Sur l'environnement Netlify actuel (mode compatibilité Lambda), le contexte
 // Blobs n'est PAS injecté automatiquement : getStore() lève alors
 // MissingBlobsEnvironmentError (d'où des 500 sur toutes les requêtes).
 // connectLambda(event) décode le contexte fourni dans event.blobs quand il est présent.
-function openStore(event) {
+function openNamedStore(event, name) {
   try {
     if (event && typeof event.blobs === "string" && event.blobs) connectLambda(event);
   } catch (e) { /* contexte déjà présent ou runtime classique : on continue */ }
-  return getStore("fbfa-suggestions");
+  return getStore(name);
+}
+function openStore(event) {
+  return openNamedStore(event, "fbfa-suggestions");
 }
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, x-admin-token"
+  "Access-Control-Allow-Headers": "Content-Type, x-admin-token, x-player-token"
 };
 
 function resp(status, obj) {
@@ -79,6 +85,43 @@ function sanitizeSuggestion(raw) {
   return sug;
 }
 
+function sha256Hex(s) {
+  return crypto.createHash("sha256").update(String(s)).digest("hex");
+}
+async function sessionPlayer(event) {
+  const headers = event.headers || {};
+  const token = headers["x-player-token"] || headers["X-Player-Token"];
+  if (!token) return null;
+  const store = openNamedStore(event, "fbfa-players");
+  const sess = await store.get("session:" + sha256Hex(token), { type: "json" });
+  if (!sess || !sess.pseudoKey || !sess.expiresAt || sess.expiresAt < Date.now()) return null;
+  return sess;
+}
+async function playerCanSuggestion(event, sug, sessIn) {
+  const sess = sessIn || await sessionPlayer(event);
+  if (!sess) return false;
+  const ds = openNamedStore(event, "fbfa-data");
+  const rec = await ds.get("published", { type: "json" });
+  if (!rec || !Array.isArray(rec.stations)) return false;
+  const grades = {};
+  for (const g of (rec.grades || [])) grades[g.id] = g;
+  const pk = sess.pseudoKey;
+  const gradeFor = st => {
+    const e = (st.acces || []).find(a => String(a.pseudo || "").trim().toLowerCase() === pk);
+    return e ? (grades[e.gradeId] || null) : null;
+  };
+  let global = null;
+  for (const st of rec.stations) {
+    const g = gradeFor(st);
+    if (g && (g.portee === "toutes" || g.portee === "serveur")) { global = g; break; }
+  }
+  const hasSug = g => !!g && (g.portee === "serveur" || (g.permissions || []).includes("suggestions"));
+  if (sug.kind === "ajout") return hasSug(global);
+  const st = rec.stations.find(s => s.id === sug.stationId);
+  if (!st) return hasSug(global);
+  return hasSug(gradeFor(st)) || hasSug(global);
+}
+
 export async function handler(event) {
   const method = event.httpMethod || "GET";
   if (method === "OPTIONS") {
@@ -96,12 +139,16 @@ export async function handler(event) {
     }
 
     const headers = event.headers || {};
-    const token = headers["x-admin-token"] || headers["X-Admin-Token"];
-    if (!process.env.ADMIN_TOKEN || token !== process.env.ADMIN_TOKEN) {
-      return resp(401, { error: "unauthorized" });
-    }
+    const adminTok = headers["x-admin-token"] || headers["X-Admin-Token"];
+    const playerTok = headers["x-player-token"] || headers["X-Player-Token"];
+    const isAdmin = !!process.env.ADMIN_TOKEN && adminTok === process.env.ADMIN_TOKEN;
 
     if (method === "GET") {
+      let sess = null;
+      if (!isAdmin) {
+        sess = await sessionPlayer(event);
+        if (!sess) return resp(401, { error: "unauthorized" });
+      }
       const store = openStore(event);
       const { blobs } = await store.list({ prefix: "sug:" });
       const out = [];
@@ -110,7 +157,12 @@ export async function handler(event) {
         if (s) out.push(s);
       }
       out.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-      return resp(200, { suggestions: out });
+      if (isAdmin) return resp(200, { suggestions: out });
+      const filtered = [];
+      for (const s of out) {
+        if (await playerCanSuggestion(event, s, sess)) filtered.push(s);
+      }
+      return resp(200, { suggestions: filtered });
     }
 
     if (method === "PATCH") {
@@ -123,17 +175,22 @@ export async function handler(event) {
       if (!id || !["en_attente", "acceptee", "refusee"].includes(status)) {
         return resp(400, { error: "paramètres invalides" });
       }
+      if (!isAdmin && !playerTok) return resp(401, { error: "unauthorized" });
       const store = openStore(event);
       const sug = await store.get("sug:" + id, { type: "json" });
       if (!sug) return resp(404, { error: "introuvable" });
+      if (!isAdmin) {
+        const sess = await sessionPlayer(event);
+        if (!sess || !(await playerCanSuggestion(event, sug, sess))) {
+          return resp(401, { error: "unauthorized" });
+        }
+      }
       sug.status = status;
       await store.setJSON("sug:" + id, sug);
       return resp(200, { ok: true, id, status });
     }
 
-    if (method === "GET" || method === "POST" || method === "PATCH") {
-      return resp(405, { error: "method not allowed" });
-    }
+    return resp(405, { error: "method not allowed" });
     return resp(404, { error: "not found" });
   } catch (e) {
     return resp(500, { error: "server error" });
