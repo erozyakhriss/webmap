@@ -393,7 +393,7 @@ div.station-marker{background:transparent;border:none}
   <div class="adm-head">
     <div>
       <h2>Mode <span>admin</span></h2>
-      <p>Modifiez les prix, ajoutez ou déplacez des stations. Les changements sont enregistrés dans ce navigateur : exportez <b>stations.json</b> pour les publier sur le serveur.</p>
+      <p>Modifiez les prix, ajoutez ou déplacez des stations. En mode admin connecté, les changements validés sont <b>publiés directement pour tous les joueurs</b>. Gardez un export <b>stations.json</b> comme sauvegarde.</p>
     </div>
     <button id="btnAdminLogout" title="Se déconnecter du mode admin">⏻ Déconnexion</button>
     <button id="btnCloseAdmin" title="Fermer">✕</button>
@@ -501,9 +501,9 @@ div.station-marker{background:transparent;border:none}
       </div>
       <input type="file" id="importFile" accept=".json,application/json" style="display:none">
       <div class="btnrow" style="margin-top:8px">
-        <button class="btn danger" id="btnReset">Réinitialiser les prix par défaut</button>
+        <button class="btn danger" id="btnReset">Abandonner les modifications locales</button>
       </div>
-      <p class="hint"><b>Publication :</b> après export, remplacez le fichier <b>stations.json</b> situé à côté de cette page sur votre hébergement — tous les joueurs verront alors les nouveaux prix. Pour revenir en arrière, réimportez l'ancien fichier.</p>
+      <p class="hint"><b>Publication :</b> en mode admin connecté, les modifications validées sont publiées directement pour tous les joueurs. <b>Exporter</b> sert de sauvegarde. <b>Importer</b> un ancien fichier envoie ces données à tous les joueurs. En secours uniquement, vous pouvez aussi remplacer manuellement le fichier <b>stations.json</b> sur l’hébergement.</p>
     </section>
   </div>
 </aside>
@@ -632,6 +632,7 @@ const ZONES = ["Los Santos","Blaine County","Cayo Perico","Roxwood"];
 const LS_KEY = "flashback_essence_stations_v1";
 const LS_SUG_KEY = "flashback_essence_suggestions_v1";
 const LS_PLAYER_KEY = "flashback_essence_player_v1";
+const LS_PLAYER_TOKEN_KEY = "flashback_essence_player_token_v1";
 /* Grades & accès par station : un joueur gère uniquement les stations auxquelles
    l'admin lui a donné accès (s.acces = [{pseudo, gradeId}]). */
 const PERMISSIONS = [
@@ -687,11 +688,18 @@ const EMBEDDED = {"version":1,"serveur":"Flashback FA","devise":"$","unite":"/L"
    ÉTAT
 ============================================================ */
 let DATA = { stations: [], grades: defaultGrades() };          // données courantes (file + overrides)
-let fileStationsJSON = "";            // JSON tel que chargé depuis stations.json
+let fileStationsJSON = "";            // JSON des données publiées / de référence
+let serverDataVersion = null;         // null=inconnue, 0=aucune donnée publiée, >0=version backend
+let publishTimer = null, publishInFlight = false, publishPending = false;
 let region = "sa";                    // "sa" | "cayo" | "roxwood"
 let adminOn = false;
 let currentPseudo = "";
 try{ currentPseudo = (localStorage.getItem(LS_PLAYER_KEY)||"").trim(); }catch(e){}
+let playerToken = "";
+try{ playerToken = localStorage.getItem(LS_PLAYER_TOKEN_KEY) || ""; }catch(e){}
+let playerAuthenticated = false;
+let playerAuthPseudo = "";
+let publishedBaseStations = [];   // stations telles que chargées/publiées (base des publications joueur limitées)
 let priceColorMode = false;
 let brandFilter = new Set();          // marques masquées (vide = tout afficher)
 let searchText = "";
@@ -772,6 +780,69 @@ function payloadJSON(pretty=false){
 function saveLocal(){
   try{ localStorage.setItem(LS_KEY, payloadJSON()); }catch(e){}
   refreshSaveStatus();
+  schedulePublishData();
+}
+// Publication directe pour tous les joueurs, après connexion :
+// - admin connecté (mot de passe admin) : publication complète des données ;
+// - joueur connecté (pseudo + mot de passe, grade avec droits) : publication
+//   limitée par le serveur à ses stations/droits (prix, déplacement, accès…).
+// Sans connexion, les changements restent locaux à l'appareil.
+function schedulePublishData(){
+  if(!SUGGESTIONS_API || serverDataVersion===null || (!apiToken() && !playerToken)) return;
+  clearTimeout(publishTimer);
+  publishTimer = setTimeout(publishDataNow, 700);
+}
+async function publishDataNow(){
+  if(publishInFlight){ publishPending = true; return; }
+  const adminTok = apiToken();
+  const useAdmin = !!adminTok;
+  const tok = useAdmin ? adminTok : playerToken;
+  if(!SUGGESTIONS_API || !tok || serverDataVersion===null) return;
+  publishInFlight = true; publishPending = false;
+  const snapshot = payloadJSON();
+  let payloadObj = {};
+  try{ payloadObj = JSON.parse(snapshot); }catch(e){}
+  const bodyObj = { stations:payloadObj.stations || [], grades:payloadObj.grades || [], baseVersion:serverDataVersion };
+  if(!useAdmin) bodyObj.baseStations = publishedBaseStations;
+  const headers = {"Content-Type":"application/json"};
+  if(useAdmin) headers["x-admin-token"] = tok; else headers["x-player-token"] = tok;
+  try{
+    const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"") + "/stations", {
+      method:"PUT",
+      headers,
+      body:JSON.stringify(bodyObj)
+    });
+    const data = await r.json().catch(()=>({}));
+    if(r.ok && Number.isInteger(data.version)){
+      serverDataVersion = data.version;
+      try{ publishedBaseStations = JSON.parse(JSON.stringify(payloadObj.stations || [])); }catch(e){}
+      fileStationsJSON = snapshot;
+      refreshSaveStatus();
+      toast("✓ Modifications publiées pour tous les joueurs.");
+    } else if(r.status === 409 && data.error === "no published data"){
+      toast("Les données publiées ne sont pas encore initialisées par un admin connecté.");
+    } else if(r.status === 409){
+      toast("Des modifications plus récentes ont été publiées depuis un autre appareil. La page va se recharger.", 5000);
+      try{ localStorage.removeItem(LS_KEY); }catch(e){}
+      setTimeout(()=>location.reload(), 1100);
+    } else if(r.status === 401){
+      if(useAdmin){
+        toast("Mot de passe admin incorrect : modifications enregistrées sur cet appareil uniquement.", 4500);
+      } else {
+        clearPlayerSession();
+        renderPlayerBox(); renderList(); refreshOpenPopup();
+        toast("Session joueur expirée : reconnecte-toi pour publier tes modifications.", 4500);
+      }
+    } else if(r.status === 403 && !useAdmin){
+      toast("Ton grade ne permet pas de publier cette modification.", 4500);
+    } else {
+      toast("Modifications enregistrées sur cet appareil. Publication pour tous les joueurs impossible pour le moment.", 4500);
+    }
+  }catch(e){
+    toast("Modifications enregistrées sur cet appareil. Publication pour tous les joueurs impossible pour le moment.", 4500);
+  }
+  publishInFlight = false;
+  if(publishPending){ publishPending = false; publishDataNow(); }
 }
 function clearLocal(){ try{ localStorage.removeItem(LS_KEY); }catch(e){} }
 function hasLocalChanges(){
@@ -786,10 +857,13 @@ function refreshSaveStatus(){
   const st = $("#saveStatus");
   $("#btnAdmin").classList.toggle("dirty", dirty);
   if(!st) return;
+  const directReady = !!SUGGESTIONS_API && serverDataVersion!==null && !!apiToken();
   st.className = "show " + (dirty ? "dirty" : "ok");
   st.innerHTML = dirty
-    ? "⚠️ <b>Modifications locales non publiées.</b> Exportez <b>stations.json</b> (section Données du serveur) puis remplacez le fichier sur l'hébergement pour que tous les joueurs voient les nouveaux prix."
-    : "✅ Aucune modification en attente. Les prix affichés correspondent au fichier <b>stations.json</b> du serveur.";
+    ? (directReady
+        ? "⚠️ <b>Modifications en cours de publication pour tous les joueurs…</b> Si ce message reste affiché, vérifiez votre connexion, puis exportez <b>stations.json</b> au besoin."
+        : "⚠️ <b>Modifications locales non publiées.</b> Exportez <b>stations.json</b> (section Données du serveur) puis remplacez le fichier sur l'hébergement pour que tous les joueurs voient les nouveaux prix.")
+    : "✅ Aucune modification en attente. Les données affichées sont celles publiées pour tous les joueurs. Gardez un export <b>stations.json</b> comme sauvegarde ci-dessous.";
 }
 async function loadData(){
   let fileData = EMBEDDED;
@@ -797,6 +871,23 @@ async function loadData(){
     const r = await fetch("stations.json", {cache:"no-store"});
     if(r.ok) fileData = await r.json();
   }catch(e){ /* file:// : on prend le jeu embarqué */ }
+  // Données publiées directement par le mode admin (backend du site) : prioritaires
+  // pour tous les appareils. Sans publication encore (404), on garde stations.json + local.
+  let published = null;
+  if(SUGGESTIONS_API){
+    try{
+      const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"") + "/stations", {cache:"no-store"});
+      if(r.status === 404){ serverDataVersion = 0; }
+      else if(r.ok){
+        const d = await r.json();
+        if(d && Array.isArray(d.stations) && d.stations.length){
+          published = d;
+          serverDataVersion = Number.isInteger(d.version) ? d.version : 0;
+        }
+      }
+    }catch(e){ /* backend injoignable : fallback stations.json + overrides locaux */ }
+  }
+  if(published) fileData = published;
   if(!fileData || !Array.isArray(fileData.stations)){
     fileData = { stations: [] };
   }
@@ -804,16 +895,24 @@ async function loadData(){
   DATA.stations.forEach(normalizeStation);
   DATA.grades = normalizeGrades(DATA.grades);
   fileStationsJSON = payloadJSON();
-  // overrides locaux (mode admin) prioritaires — ancien format (tableau) ou nouveau (objet)
-  try{
-    const raw = localStorage.getItem(LS_KEY);
-    if(raw){
-      const parsed = JSON.parse(raw);
-      const arr = Array.isArray(parsed) ? parsed : parsed.stations;
-      if(Array.isArray(arr) && arr.length) DATA.stations = arr.map(normalizeStation);
-      if(parsed && !Array.isArray(parsed) && Array.isArray(parsed.grades)) DATA.grades = normalizeGrades(parsed.grades);
-    }
-  }catch(e){}
+  if(published){
+    // Les données publiées font foi pour tous les appareils : on rafraîchit le cache
+    // local avec elles (sans déclencher de republication).
+    try{ localStorage.setItem(LS_KEY, payloadJSON()); }catch(e){}
+  } else {
+    // Aucune donnée publiée pour le moment (ou backend injoignable) :
+    // overrides locaux du navigateur prioritaires, comme avant.
+    try{
+      const raw = localStorage.getItem(LS_KEY);
+      if(raw){
+        const parsed = JSON.parse(raw);
+        const arr = Array.isArray(parsed) ? parsed : parsed.stations;
+        if(Array.isArray(arr) && arr.length) DATA.stations = arr.map(normalizeStation);
+        if(parsed && !Array.isArray(parsed) && Array.isArray(parsed.grades)) DATA.grades = normalizeGrades(parsed.grades);
+      }
+    }catch(e){}
+  }
+  try{ publishedBaseStations = JSON.parse(JSON.stringify(DATA.stations)); }catch(e){ publishedBaseStations = []; }
   renderPlayerBox();
 }
 
@@ -914,7 +1013,7 @@ function popupHTML(s){
       <button data-act="del" data-id="${s.id}" class="del">Supprimer</button>
     </div>`;
   } else {
-    const g = accessGrade(s) || playerGlobalGrade();
+    const g = (playerAuthenticated && pseudoKey(playerAuthPseudo)===pseudoKey(currentPseudo)) ? (accessGrade(s) || playerGlobalGrade()) : null;
     const canManage = !!g && ["prix","deplacer","supprimer","suggestions","acces"].some(pp=>canOnStation(s,pp));
     actions = `<div class="p-actions">${canManage ? `<button data-act="manage" data-id="${s.id}" class="suggest-btn">🛠️ Gérer ma station</button>` : ""}<button data-act="suggest" data-id="${s.id}"${canManage?"":' class="suggest-btn"'}>💡 ${canManage?"Suggérer un prix":"Suggérer une modification de prix"}</button></div>`
       + (g ? `<div class="p-mini">🎖️ ${esc(g.nom)} — accès de ${esc(currentPseudo)}</div>` : "");
@@ -1176,12 +1275,68 @@ function playerGlobalGrade(){
 function canOnStation(s, perm){
   if(!s) return false;
   if(adminOn) return true;
+  if(!playerAuthenticated || pseudoKey(playerAuthPseudo)!==pseudoKey(currentPseudo)) return false;
   const g = accessGrade(s) || playerGlobalGrade();
   if(!g) return false;
   if(g.portee==="serveur") return true;
   return (g.permissions||[]).includes(perm);
 }
-function isManagerOf(s){ return !!accessGrade(s) || !!playerGlobalGrade(); }
+function isManagerOf(s){
+  if(!s) return false;
+  if(adminOn) return !!accessGrade(s) || !!playerGlobalGrade();
+  return playerAuthenticated && pseudoKey(playerAuthPseudo)===pseudoKey(currentPseudo) && (!!accessGrade(s) || !!playerGlobalGrade());
+}
+function playerHasAccess(pseudo){
+  const pk = pseudoKey(pseudo);
+  if(!pk) return false;
+  return DATA.stations.some(s => (s.acces||[]).some(a => pseudoKey(a.pseudo)===pk));
+}
+function clearPlayerSession(){
+  playerToken = ""; playerAuthenticated = false; playerAuthPseudo = "";
+  try{ localStorage.removeItem(LS_PLAYER_TOKEN_KEY); }catch(e){}
+}
+async function loginPlayer(pseudo, password){
+  if(!SUGGESTIONS_API) return "legacy";
+  try{
+    const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"") + "/stations/auth", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({pseudo, password})
+    });
+    // Backend de connexion absent (page statique / déploiement partiel) : repli local,
+    // la publication serveur restera impossible mais l'usage hors-ligne continue.
+    if(r.status===404 || r.status===405 || r.status===501){ clearPlayerSession(); return "legacy"; }
+    if(!r.ok) return "refused";
+    const d = await r.json().catch(()=>({}));
+    if(!d.token) return "refused";
+    playerToken = d.token;
+    playerAuthPseudo = d.pseudo || pseudo;
+    playerAuthenticated = true;
+    try{ localStorage.setItem(LS_PLAYER_TOKEN_KEY, playerToken); }catch(e){}
+    return "ok";
+  }catch(e){
+    clearPlayerSession();
+    return "legacy";
+  }
+}
+async function validatePlayerSession(){
+  if(!playerToken || !currentPseudo || !SUGGESTIONS_API) return false;
+  try{
+    const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"") + "/stations/auth/me", {
+      headers:{"x-player-token":playerToken}
+    });
+    if(r.status===404 || r.status===405 || r.status===501) return false;
+    if(!r.ok){ if(r.status===401) clearPlayerSession(); return false; }
+    const d = await r.json().catch(()=>({}));
+    if(d.pseudo && pseudoKey(d.pseudo)===pseudoKey(currentPseudo)){
+      playerAuthPseudo = d.pseudo;
+      playerAuthenticated = true;
+      return true;
+    }
+    playerAuthenticated = false;
+    return false;
+  }catch(e){ return false; }
+}
 function refreshOpenPopup(){
   DATA.stations.forEach(s=>{ const m=markers[s.id]; if(m && m.isPopupOpen()) m.setPopupContent(popupHTML(s)); });
 }
@@ -1189,23 +1344,51 @@ function renderPlayerBox(){
   const inp=$("#playerPseudo"), info=$("#playerInfo"); if(!inp || !info) return;
   if(document.activeElement!==inp) inp.value = currentPseudo;
   if(!currentPseudo){ info.innerHTML="Saisis ton pseudo pour retrouver tes stations gérées."; return; }
+  const authed = playerAuthenticated && pseudoKey(playerAuthPseudo)===pseudoKey(currentPseudo);
+  if(!authed && playerHasAccess(currentPseudo)){
+    info.innerHTML=`Pseudo : <b>${esc(currentPseudo)}</b> — reconnecte-toi avec <b>Valider</b> pour modifier tes stations.`;
+    return;
+  }
   const glob = playerGlobalGrade();
   if(glob){ info.innerHTML=`Connecté : <b>${esc(currentPseudo)}</b> — 🎖️ grade ${esc(glob.nom)} (${glob.portee==="serveur"?"serveur":"toutes stations"})`; return; }
   const mine = DATA.stations.filter(s=>stationAccessEntry(s))
     .map(s=>`${esc(s.nom)} (${esc((accessGrade(s)||{}).nom||"?")})`);
   info.innerHTML = mine.length
-    ? `Connecté : <b>${esc(currentPseudo)}</b> — 🎖️ ${mine.join(", ")}`
-    : `Connecté : <b>${esc(currentPseudo)}</b> — aucun accès station pour l'instant.`;
+    ? `${authed?"Connecté":"Pseudo"} : <b>${esc(currentPseudo)}</b> — 🎖️ ${mine.join(", ")}`
+    : `${authed?"Connecté":"Pseudo"} : <b>${esc(currentPseudo)}</b> — aucun accès station pour l'instant.`;
 }
 function setCurrentPseudo(p, announce=true){
   currentPseudo = (p||"").trim();
+  if(pseudoKey(currentPseudo)!==pseudoKey(playerAuthPseudo)){
+    playerAuthenticated = false;
+    if(!currentPseudo) clearPlayerSession();
+  }
   try{ if(currentPseudo) localStorage.setItem(LS_PLAYER_KEY, currentPseudo); else localStorage.removeItem(LS_PLAYER_KEY); }catch(e){}
   renderPlayerBox(); renderList(); refreshOpenPopup();
   if(managingStationId) renderStationManager(managingStationId);
   if(announce) toast(currentPseudo ? `👤 Pseudo enregistré : ${currentPseudo}` : "Pseudo effacé.");
 }
-$("#btnPlayerSet").addEventListener("click", ()=>setCurrentPseudo($("#playerPseudo").value));
-$("#playerPseudo").addEventListener("keydown", e=>{ if(e.key==="Enter") setCurrentPseudo(e.target.value); });
+$("#btnPlayerSet").addEventListener("click", async ()=>{
+  const p = $("#playerPseudo").value.trim();
+  if(!p){ setCurrentPseudo(""); return; }
+  if(!playerHasAccess(p)){ setCurrentPseudo(p); return; }
+  const pw = await promptPassword("Connexion joueur", "Merci de saisir le mot de passe de ton compte joueur. À la première connexion, il sera créé.");
+  if(pw===null) return;
+  if(pw.length < 4){ toast("Mot de passe trop court (4 caractères minimum)."); return; }
+  const res = await loginPlayer(p, pw);
+  if(res==="ok" || res==="legacy"){
+    if(res==="legacy"){ playerAuthenticated = true; playerAuthPseudo = p; }
+    setCurrentPseudo(p, false);
+    renderPlayerBox(); renderList(); refreshOpenPopup();
+    if(managingStationId) renderStationManager(managingStationId);
+    toast(`👤 Connecté : ${playerAuthPseudo}`);
+    syncRemoteSuggestions();
+    if(hasLocalChanges()) schedulePublishData();
+  } else {
+    toast("Mot de passe joueur refusé. Vérifie ton pseudo et ton mot de passe.");
+  }
+});
+$("#playerPseudo").addEventListener("keydown", e=>{ if(e.key==="Enter") $("#btnPlayerSet").click(); });
 
 /* ---------- panneau admin : créer des grades & donner des accès ---------- */
 function permLabel(p){ const f=PERMISSIONS.find(x=>x[0]===p); return f ? f[1] : p; }
@@ -1244,7 +1427,7 @@ $("#btnCreateGrade").addEventListener("click", ()=>{
   const perms=[...document.querySelectorAll("#gPerms input:checked")].map(x=>x.value);
   DATA.grades.push({id, nom, portee:$("#gPortee").value, permissions:perms});
   saveLocal(); renderGradesAdmin(); $("#gName").value="";
-  toast(`Grade « ${nom} » créé 🎖️ Pensez à exporter stations.json.`);
+  toast(`Grade « ${nom} » créé 🎖️`);
 });
 $("#btnAddAccess").addEventListener("click", ()=>{
   const s=stationById($("#accStation").value);
@@ -1256,7 +1439,7 @@ $("#btnAddAccess").addEventListener("click", ()=>{
   saveLocal(); renderGradesAdmin();
   if(pseudoKey(pseudo)===pseudoKey(currentPseudo)){ renderPlayerBox(); refreshOpenPopup(); }
   const g=gradeById(gradeId);
-  toast(`🔑 ${pseudo} a le grade ${g?g.nom:gradeId} sur « ${s.nom} ». Pensez à exporter stations.json !`, 4500);
+  toast(`🔑 ${pseudo} a le grade ${g?g.nom:gradeId} sur « ${s.nom} ».`, 4500);
 });
 $("#gradesSection").addEventListener("click", e=>{
   const del=e.target.closest("button[data-gdel]");
@@ -1290,6 +1473,7 @@ function openStationManager(id){
   map.closePopup();
   renderStationManager(id);
   $("#stationDrawer").classList.add("open");
+  if(!adminOn && playerAuthenticated) syncRemoteSuggestions();
 }
 function closeStationManager(){
   managingStationId=null;
@@ -1309,7 +1493,7 @@ function renderStationManager(id){
     secs.push(`<section class="adm-sec"><h3>💲 Prix de ma station</h3>
       ${isEV(s) ? evPricesHTML(s) : essPricesHTML(s)}
       <div class="btnrow" style="margin-top:9px"><button class="btn primary" id="btnSaveStationPrices">💾 Enregistrer les prix</button></div>
-      <p class="hint">Ces prix ne s'appliquent qu'à ta station. Pense à exporter stations.json (mode admin) pour les publier.</p></section>`);
+      <p class="hint">Ces prix ne s'appliquent qu'à ta station. Après enregistrement, ils sont publiés pour tous les joueurs si ta session est connectée.</p></section>`);
   } else {
     secs.push(`<section class="adm-sec"><h3>💲 Prix</h3><p class="hint">Ton grade ne permet pas de modifier les prix directement. Tu peux toujours suggérer un nouveau tarif avec le bouton 💡 de la fiche de la station.</p></section>`);
   }
@@ -1402,7 +1586,12 @@ function setAdmin(on){
   $("#btnAdmin").classList.toggle("on", on);
   $("#adminDrawer").classList.toggle("open", on);
   $("#btnAdmin").innerHTML = (on ? "✓ Mode admin actif" : "⚙ Mode admin") + ' <span class="dirty-dot"></span>';
-  if(on){ closeStationManager(); renderAdmin(); renderAdminSuggestions(); renderGradesAdmin(); refreshSaveStatus(); syncRemoteSuggestions(); }
+  if(on){
+    closeStationManager(); renderAdmin(); renderAdminSuggestions(); renderGradesAdmin(); refreshSaveStatus(); syncRemoteSuggestions();
+    // Première ouverture admin après déploiement : initialise les données publiées
+    // (stations.json + modifications locales de cet appareil) pour tous les joueurs.
+    if(serverDataVersion===0) schedulePublishData();
+  }
   // rafraîchir les popups pour les actions admin
   DATA.stations.forEach(s=>{ const m=markers[s.id]; if(m && m.isPopupOpen()) m.setPopupContent(popupHTML(s)); });
 }
@@ -1555,7 +1744,7 @@ $("#btnGlobalPrice").addEventListener("click", ()=>{
   targets.forEach(s=>{ s.prix[fuel]=val; refreshMarker(s); });
   saveLocal(); renderList(); renderAdmin(false);
   renderChips();
-  toast(`Prix appliqué à ${targets.length} station(s) : ${fmt$(val)} ${fuel==="kwh"?"/kWh":"/L"}. N'oubliez pas d'exporter stations.json !`, 4500);
+  toast(`Prix appliqué à ${targets.length} station(s) : ${fmt$(val)} ${fuel==="kwh"?"/kWh":"/L"}.`, 4500);
 });
 $("#admSearch").addEventListener("input", ()=>renderAdmin(false));
 $("#admStationSelect").addEventListener("change", e=>{ admSelectedId = e.target.value || null; renderAdmin(false); });
@@ -1599,7 +1788,7 @@ function saveAdminStation(id){
   if(m) regionGroup(stationRegion(s)).addLayer(m);
   renderChips();
   if(priceColorMode) refreshAllIcons();
-  toast(`✓ Modifications de « ${s.nom} » enregistrées sur cet appareil. Pensez à exporter stations.json pour les publier.`, 4500);
+  toast(`✓ Modifications de « ${s.nom} » enregistrées.`, 4500);
   return true;
 }
 $("#adminList").addEventListener("input", e=>{
@@ -1755,7 +1944,7 @@ $("#btnConfirmAdd").addEventListener("click", ()=>{
   pendingAdd = null;
   $("#addForm").style.display="none"; $("#aNom").value=""; $("#aSecteur").value="";
   $("#aPrixE").value=""; $("#aPrixD").value=""; $("#aPrixG").value="";
-  toast(`Station « ${s.nom} » ajoutée. Pensez à exporter stations.json !`, 4500);
+  toast(`Station « ${s.nom} » ajoutée.`, 4500);
   selectStation(s.id, true);
 });
 $("#btnCancelAdd").addEventListener("click", cancelPlacing);
@@ -1770,7 +1959,7 @@ $("#btnExport").addEventListener("click", ()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
   fileStationsJSON = payloadJSON();
   refreshSaveStatus();
-  toast("stations.json exporté : remplacez l'ancien fichier sur votre hébergement.");
+  toast("stations.json exporté (sauvegarde).");
 });
 $("#btnImport").addEventListener("click", ()=>$("#importFile").click());
 $("#importFile").addEventListener("change", e=>{
@@ -1786,7 +1975,7 @@ $("#importFile").addEventListener("change", e=>{
         s.marque = s.marque || "Autre"; s.zone = s.zone || "Los Santos";
         normalizeStation(s);
       });
-      if(!confirm(`Importer ${arr.length} station(s) ? Les prix actuels (non exportés) seront remplacés.`)) return;
+      if(!confirm(`Importer ${arr.length} station(s) ? En mode admin connecté, ces données seront publiées pour tous les joueurs et remplaceront les données actuelles.`)) return;
       if(parsed && !Array.isArray(parsed) && Array.isArray(parsed.grades)) DATA.grades = normalizeGrades(parsed.grades);
       // retirer les marqueurs existants
       Object.values(markers).forEach(m=>{ saGroup.removeLayer(m); cayoGroup.removeLayer(m); roxwoodGroup.removeLayer(m); });
@@ -1804,7 +1993,7 @@ $("#importFile").addEventListener("change", e=>{
   e.target.value = "";
 });
 $("#btnReset").addEventListener("click", ()=>{
-  if(!confirm("Réinitialiser toutes les stations et les prix par défaut (le contenu de stations.json chargé au démarrage) ? Vos modifications locales seront perdues.")) return;
+  if(!confirm("Abandonner les modifications locales non publiées et recharger les données publiées pour tous les joueurs ?")) return;
   clearLocal();
   location.reload();
 });
@@ -1973,12 +2162,18 @@ async function postSuggestionRemote(sug){
   }catch(e){ return false; }
 }
 async function syncRemoteSuggestions(_retry){
-  if(!SUGGESTIONS_API || !adminOn) return;
-  const tok = apiToken();
-  if(!tok){ toast("Token API manquant pour récupérer les suggestions distantes."); return; }
+  if(!SUGGESTIONS_API || (!adminOn && !playerAuthenticated)) return;
+  const adminTok = apiToken();
+  const useAdmin = !!adminTok;
+  const tok = useAdmin ? adminTok : playerToken;
+  if(!tok){
+    if(adminOn) toast("Mot de passe admin manquant pour récupérer les suggestions distantes.");
+    return;
+  }
   let httpStatus = 0;
   try{
-    const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"")+"/suggestions", {headers:{"x-admin-token":tok}});
+    const hdrs = useAdmin ? {"x-admin-token":tok} : {"x-player-token":tok};
+    const r = await fetch(SUGGESTIONS_API.replace(/\/$/,"")+"/suggestions", {headers:hdrs});
     httpStatus = r.status;
     if(!r.ok) throw new Error("http "+r.status);
     const data = await r.json();
@@ -1997,34 +2192,43 @@ async function syncRemoteSuggestions(_retry){
     if(added) toast(`📥 ${added} suggestion(s) distante(s) récupérée(s).`);
   }catch(e){
     if(httpStatus===401){
-      // Token refusé (mauvais token saisi ou ADMIN_TOKEN absent/mal réglé côté Netlify) :
-      // on efface le token mémorisé et on le redemande une seule fois.
-      try{ localStorage.removeItem(LS_API_TOKEN_KEY); }catch(_){}
-      if(!_retry){
-        const nt = await promptPassword("Mot de passe admin incorrect", "Le mot de passe mémorisé a été refusé. Merci de saisir votre mot de passe admin");
-        if(nt!==null && nt.trim()){
-          try{ localStorage.setItem(LS_API_TOKEN_KEY, nt.trim()); }catch(_){}
-          return syncRemoteSuggestions(true);
+      if(useAdmin){
+        // Mot de passe admin refusé : on l'efface et on le redemande une seule fois.
+        try{ localStorage.removeItem(LS_API_TOKEN_KEY); }catch(_){}
+        if(!_retry){
+          const nt = await promptPassword("Mot de passe admin incorrect", "Le mot de passe mémorisé a été refusé. Merci de saisir votre mot de passe admin");
+          if(nt!==null && nt.trim()){
+            try{ localStorage.setItem(LS_API_TOKEN_KEY, nt.trim()); }catch(_){}
+            return syncRemoteSuggestions(true);
+          }
         }
+        toast("Mot de passe admin incorrect. Merci de vérifier votre mot de passe, puis rouvrez le mode admin.");
+      } else {
+        clearPlayerSession();
+        renderPlayerBox(); renderList(); refreshOpenPopup();
+        toast("Session joueur expirée : reconnecte-toi pour voir tes suggestions.");
       }
-      toast("Mot de passe admin incorrect. Merci de vérifier votre mot de passe, puis rouvrez le mode admin.");
-    } else if(httpStatus===404){
+    } else if(httpStatus===404 && useAdmin){
       toast("Fonction suggestions introuvable (404) : vérifiez le déploiement Netlify (netlify/functions/suggestions.mjs + package.json).");
     } else {
-      toast("Backend suggestions injoignable (URL ou token).");
+      toast("Suggestions injoignables pour le moment.");
     }
   }
 }
 function patchRemoteSuggestion(sug){
   if(!SUGGESTIONS_API || !sug || !sug.remote) return;
-  const tok = apiToken(); if(!tok) return;
+  const adminTok = apiToken();
+  const tok = adminTok || playerToken;
+  if(!tok) return;
+  const headers = {"Content-Type":"application/json"};
+  if(adminTok) headers["x-admin-token"] = tok; else headers["x-player-token"] = tok;
   const base = SUGGESTIONS_API.replace(/\/$/,"");
   // Netlify Functions : l'id passe en paramètre ?id=… (les autres backends : /suggestions/:id)
   const url = base.includes(".netlify/functions")
     ? base+"/suggestions?id="+encodeURIComponent(sug.id)
     : base+"/suggestions/"+encodeURIComponent(sug.id);
   fetch(url, {
-    method:"PATCH", headers:{"Content-Type":"application/json", "x-admin-token":tok},
+    method:"PATCH", headers,
     body:JSON.stringify({status:sug.status})
   }).catch(()=>{});
 }
@@ -2229,9 +2433,11 @@ $("#optPriceColor").addEventListener("change", e=>{
     map.fitBounds(LAND_BOUNDS.pad(0.03));
   }
   refreshSaveStatus();
-  const d = new Date();
-  $("#footUpdated").textContent = "prix : stations.json du serveur";
-  if(hasLocalChanges()) $("#footUpdated").textContent = "⚠ modifications locales non exportées";
+  $("#footUpdated").textContent = "données publiées du site";
+  if(hasLocalChanges()) $("#footUpdated").textContent = "⚠ modifications locales en attente";
+  validatePlayerSession().then(ok=>{
+    if(ok){ renderPlayerBox(); renderList(); refreshOpenPopup(); syncRemoteSuggestions(); }
+  });
 })();
 </script>
 </body>
