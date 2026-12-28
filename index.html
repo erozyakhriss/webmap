@@ -395,7 +395,7 @@ div.station-marker{background:transparent;border:none}
       <h2>Mode <span>admin</span></h2>
       <p>Modifiez les prix, ajoutez ou déplacez des stations. Les changements sont enregistrés dans ce navigateur : exportez <b>stations.json</b> pour les publier sur le serveur.</p>
     </div>
-    <button id="btnAdminLogout" title="Se déconnecter du mode admin et oublier le token sur cet appareil">⏻ Déconnexion</button>
+    <button id="btnAdminLogout" title="Se déconnecter du mode admin">⏻ Déconnexion</button>
     <button id="btnCloseAdmin" title="Fermer">✕</button>
   </div>
   <div class="adm-body">
@@ -490,6 +490,7 @@ div.station-marker{background:transparent;border:none}
       <div class="field adm-search"><input id="admSearch" type="text" placeholder="Filtrer les stations…"></div>
       <div class="field"><label>Station à modifier</label><select id="admStationSelect"></select></div>
       <div id="adminList"></div>
+      <p class="hint">Modifiez les champs de la station, puis cliquez sur <b>✓ Valider</b> pour enregistrer les modifications sur cet appareil.</p>
     </section>
 
     <section class="adm-sec">
@@ -584,8 +585,8 @@ div.station-marker{background:transparent;border:none}
 <script src="assets/leaflet.js"></script>
 <div id="pwdModal" role="dialog" aria-modal="true" aria-labelledby="pwdTitle">
   <div class="pwd-box">
-    <h3 id="pwdTitle">Mot de passe</h3>
-    <p id="pwdMsg"></p>
+    <h3 id="pwdTitle">Mot de passe de connexion à l’interface admin</h3>
+    <p id="pwdMsg">Merci de saisir votre mot de passe admin</p>
     <div class="pwd-row">
       <input id="pwdInput" type="password" autocomplete="current-password" placeholder="••••••••••">
       <button id="pwdToggle" type="button" title="Afficher / masquer">👁</button>
@@ -1445,7 +1446,7 @@ $("#btnAdmin").addEventListener("click", async ()=>{
     if(pin !== ADMIN_PIN){ if(pin!==null) toast("Code incorrect."); return; }
   }
   if(!adminOn && SUGGESTIONS_API && !apiToken()){
-    const tok = await promptPassword("Token API admin", "Mot de passe du backend suggestions du site (variable ADMIN_TOKEN dans Netlify). Il reste masqué et n’est jamais affiché.");
+    const tok = await promptPassword("Mot de passe de connexion à l’interface admin", "Merci de saisir votre mot de passe admin");
     if(tok===null) return;
     if(tok.trim()){ try{ localStorage.setItem(LS_API_TOKEN_KEY, tok.trim()); }catch(e){} }
   }
@@ -1458,7 +1459,7 @@ $("#btnAdminLogout").addEventListener("click", ()=>{
   try{ localStorage.removeItem(LS_API_TOKEN_KEY); }catch(e){}
   closeStationManager();
   setAdmin(false);
-  toast("Mode admin fermé — token oublié sur cet appareil.");
+  toast("Déconnecté avec succès");
 });
 $("#btnMenu").addEventListener("click", ()=>$("#leftPanel").classList.toggle("collapsed"));
 if(window.innerWidth <= 840) $("#leftPanel").classList.add("collapsed");
@@ -1489,22 +1490,25 @@ function evPricesHTML(s){
       </div>`;
 }
 let admSelectedId = null;   // station affichée dans l'éditeur admin (menu déroulant)
+const admDrafts = {};       // modifications saisies dans la carte, appliquées seulement via « ✓ Valider »
 function admStationCardHTML(s){
+  const d = admDrafts[s.id];
+  const v = d ? {...s, nom:d.nom??s.nom, marque:d.marque??s.marque, zone:d.zone??s.zone, prix:{...s.prix, ...(d.prix||{})}} : s;
   return `
-    <div class="adm-station" data-id="${s.id}">
+    <div class="adm-station" data-id="${v.id}">
       <div class="r1">
-        <input class="nm" data-f="nom" value="${esc(s.nom)}">
-        <span class="sug-badge" style="background:${isEV(s)?EV_COLOR:(MARQUE_COLORS[s.marque]||"#666")};flex:none">${isEV(s)?"⚡ EV":"⛽ Ess."}</span>
-        <span class="cd">${Math.round(s.x)}, ${Math.round(s.y)}</span>
-        ${(s.acces&&s.acces.length) ? `<span class="sug-badge" style="background:var(--accent)" title="Joueurs ayant accès à cette station">🎖️ ${s.acces.length}</span>` : ""}
+        <input class="nm" data-f="nom" value="${esc(v.nom)}">
+        <span class="sug-badge" style="background:${isEV(v)?EV_COLOR:(MARQUE_COLORS[v.marque]||"#666")};flex:none">${isEV(v)?"⚡ EV":"⛽ Ess."}</span>
+        <span class="cd">${Math.round(v.x)}, ${Math.round(v.y)}</span>
+        ${(v.acces&&v.acces.length) ? `<span class="sug-badge" style="background:var(--accent)" title="Joueurs ayant accès à cette station">🎖️ ${v.acces.length}</span>` : ""}
       </div>
       <div class="r2">
-        <select data-f="marque">${MARQUES.map(b=>`<option ${b===s.marque?"selected":""}>${b}</option>`).join("")}</select>
-        <select data-f="zone">${ZONES.map(z=>`<option ${z===s.zone?"selected":""}>${z}</option>`).join("")}</select>
+        <select data-f="marque">${MARQUES.map(b=>`<option ${b===v.marque?"selected":""}>${b}</option>`).join("")}</select>
+        <select data-f="zone">${ZONES.map(z=>`<option ${z===v.zone?"selected":""}>${z}</option>`).join("")}</select>
       </div>
-      ${isEV(s) ? evPricesHTML(s) : essPricesHTML(s)}
+      ${isEV(v) ? evPricesHTML(v) : essPricesHTML(v)}
       <div class="r3">
-        <button class="btn" data-act="locate">◎ Voir</button>
+        <button class="btn primary" data-act="save" title="Enregistrer les modifications de cette station">✓ Valider</button>
         <button class="btn" data-act="move">📍 Déplacer</button>
         <button class="btn danger" data-act="del">Supprimer</button>
       </div>
@@ -1557,23 +1561,59 @@ $("#admSearch").addEventListener("input", ()=>renderAdmin(false));
 $("#admStationSelect").addEventListener("change", e=>{ admSelectedId = e.target.value || null; renderAdmin(false); });
 
 // délégations admin (inputs + boutons)
+// Les champs de la carte sont d'abord conservés en brouillon ; « ✓ Valider »
+// applique et enregistre explicitement l'ensemble des modifications.
+function captureAdminDraft(row){
+  if(!row) return;
+  const prix = {};
+  row.querySelectorAll("input[data-f]").forEach(inp=>{
+    if(["essence","diesel","gpl","kwh"].includes(inp.dataset.f)) prix[inp.dataset.f] = inp.value;
+  });
+  const get = f => row.querySelector(`[data-f="${f}"]`)?.value;
+  admDrafts[row.dataset.id] = { nom:get("nom"), marque:get("marque"), zone:get("zone"), prix };
+}
+function saveAdminStation(id){
+  const s = stationById(id); if(!s) return false;
+  const row = document.querySelector(`#adminList .adm-station[data-id="${CSS.escape(id)}"]`);
+  if(!row){ toast("Ouvrez la station dans l’éditeur admin avant de valider."); return false; }
+  const field = f => row.querySelector(`[data-f="${f}"]`);
+  const nom = (field("nom")?.value || "").trim();
+  if(!nom){ toast("Donnez un nom à la station avant de valider."); field("nom")?.focus(); return false; }
+  const prix = {...s.prix};
+  let prixInvalide = false;
+  row.querySelectorAll("input[data-f]").forEach(inp=>{
+    const f = inp.dataset.f;
+    if(["essence","diesel","gpl","kwh"].includes(f)){
+      const v = numOrNull(inp.value);
+      if(v!==null && v<0) prixInvalide = true;
+      prix[f] = v;
+    }
+  });
+  if(prixInvalide){ toast("Les prix doivent être positifs ou vides (—)."); return false; }
+  const marque = field("marque")?.value || s.marque;
+  const zone = field("zone")?.value || s.zone;
+  const m = markers[id];
+  if(m){ saGroup.removeLayer(m); cayoGroup.removeLayer(m); roxwoodGroup.removeLayer(m); }
+  delete admDrafts[id];
+  updateStation(id, {nom, marque, zone, prix});
+  if(m) regionGroup(stationRegion(s)).addLayer(m);
+  renderChips();
+  if(priceColorMode) refreshAllIcons();
+  toast(`✓ Modifications de « ${s.nom} » enregistrées sur cet appareil. Pensez à exporter stations.json pour les publier.`, 4500);
+  return true;
+}
+$("#adminList").addEventListener("input", e=>{
+  const row = e.target.closest(".adm-station");
+  if(row) captureAdminDraft(row);
+});
 $("#adminList").addEventListener("change", e=>{
-  const row = e.target.closest(".adm-station"); if(!row) return;
-  const s = stationById(row.dataset.id); if(!s) return;
-  const f = e.target.dataset.f; if(!f) return;
-  if(f==="nom") updateStation(s.id, {nom:e.target.value.trim()||s.nom});
-  else if(f==="marque"){ updateStation(s.id,{marque:e.target.value}); renderChips(); }
-  else if(f==="zone"){
-    const m = markers[s.id];
-    if(m){ saGroup.removeLayer(m); cayoGroup.removeLayer(m); roxwoodGroup.removeLayer(m); }
-    updateStation(s.id,{zone:e.target.value});
-    if(m) regionGroup(stationRegion(s)).addLayer(m);
-    renderList();
-  }
-  else if(["essence","diesel","gpl"].includes(f)){
-    updateStation(s.id, {prix:{[f]:numOrNull(e.target.value)}});
-    if(priceColorMode) refreshAllIcons();
-  }
+  const row = e.target.closest(".adm-station");
+  if(row) captureAdminDraft(row);
+});
+$("#adminList").addEventListener("keydown", e=>{
+  if(e.key !== "Enter") return;
+  const row = e.target.closest(".adm-station");
+  if(row && e.target.matches("input,select")){ e.preventDefault(); saveAdminStation(row.dataset.id); }
 });
 $("#adminList").addEventListener("click", e=>{
   const btn = e.target.closest("button[data-act]"); if(!btn) return;
@@ -1589,6 +1629,7 @@ $("#map").addEventListener("click", e=>{
 });
 function adminAction(act, id){
   const s = stationById(id); if(!s) return;
+  if(act==="save"){ saveAdminStation(id); return; }
   if(act==="locate"){ selectStation(id,true); }
   if(act==="suggest"){ suggestPriceFor(id); }
   if(act==="manage"){ openStationManager(id); }
@@ -1615,6 +1656,7 @@ function deleteStation(id){
   const m = markers[id];
   if(m){ regionGroup(stationRegion(s)).removeLayer(m); delete markers[id]; }
   DATA.stations = DATA.stations.filter(x=>x.id!==id);
+  delete admDrafts[id];
   saveLocal(); renderList(); renderAdmin(false); renderChips();
   toast(`Station « ${s.nom} » supprimée (pensez à exporter).`);
 }
@@ -1750,6 +1792,7 @@ $("#importFile").addEventListener("change", e=>{
       Object.values(markers).forEach(m=>{ saGroup.removeLayer(m); cayoGroup.removeLayer(m); roxwoodGroup.removeLayer(m); });
       for(const k in markers) delete markers[k];
       DATA.stations = arr;
+      Object.keys(admDrafts).forEach(k=>delete admDrafts[k]);
       DATA.stations.forEach(createMarker);
       fileStationsJSON = payloadJSON();
       saveLocal(); renderList(); renderAdmin(false); renderChips();
@@ -1958,13 +2001,13 @@ async function syncRemoteSuggestions(_retry){
       // on efface le token mémorisé et on le redemande une seule fois.
       try{ localStorage.removeItem(LS_API_TOKEN_KEY); }catch(_){}
       if(!_retry){
-        const nt = await promptPassword("Token admin refusé (401)", "Le backend Netlify a refusé le token mémorisé. Vérifiez la variable ADMIN_TOKEN dans Netlify, puis saisissez le token exact ici :");
+        const nt = await promptPassword("Mot de passe admin incorrect", "Le mot de passe mémorisé a été refusé. Merci de saisir votre mot de passe admin");
         if(nt!==null && nt.trim()){
           try{ localStorage.setItem(LS_API_TOKEN_KEY, nt.trim()); }catch(_){}
           return syncRemoteSuggestions(true);
         }
       }
-      toast("Token admin refusé (401) : vérifiez ADMIN_TOKEN dans les réglages Netlify du site, puis rouvrez le mode admin.");
+      toast("Mot de passe admin incorrect. Merci de vérifier votre mot de passe, puis rouvrez le mode admin.");
     } else if(httpStatus===404){
       toast("Fonction suggestions introuvable (404) : vérifiez le déploiement Netlify (netlify/functions/suggestions.mjs + package.json).");
     } else {
